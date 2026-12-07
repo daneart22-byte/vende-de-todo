@@ -478,3 +478,19 @@ a { color: inherit; }
 .copy-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
 .copy-row .chip { display: inline-flex; align-items: center; gap: 6px; }
 .copy-row .thumb { border-radius: 6px; }
+
+/* Aviso de versión nueva */
+.update-banner {
+  position: fixed; z-index: 55; left: 12px; right: 12px; top: calc(10px + env(safe-area-inset-top));
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px;
+  padding: 12px 12px 12px 16px; border-radius: 16px; background: var(--pine); color: #fff;
+  box-shadow: 0 8px 24px rgba(10, 20, 18, 0.28); animation: rise 0.25s;
+}
+.update-text { flex: 1 1 220px; font-size: 0.92rem; line-height: 1.35; }
+.update-text strong { display: block; font-size: 1rem; }
+.update-actions { display: inline-flex; align-items: center; gap: 4px; }
+.update-btn { background: var(--mint); color: var(--pine); border-color: var(--mint); font-weight: 700; }
+.update-btn:hover { background: #a6e6c1; }
+@media (min-width: 900px) {
+  .update-banner { left: auto; right: 24px; top: 20px; max-width: 520px; }
+}

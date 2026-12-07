@@ -65,8 +65,14 @@ export function WhatsAppSheet({
   const choices = useMemo(
     () =>
       [...s.items]
-        .filter((i) => i.status !== 'Vendido' || selected.includes(i.id))
-        .sort((a, b) => Number(offered.includes(b.id)) - Number(offered.includes(a.id)) || a.name.localeCompare(b.name)),
+        // También los vendidos que ya se le ofrecieron a este contacto, para que no «desaparezcan» (salen sin marcar y con la etiqueta Vendido).
+        .filter((i) => i.status !== 'Vendido' || selected.includes(i.id) || offered.includes(i.id))
+        .sort(
+          (a, b) =>
+            Number(a.status === 'Vendido') - Number(b.status === 'Vendido') ||
+            Number(offered.includes(b.id)) - Number(offered.includes(a.id)) ||
+            a.name.localeCompare(b.name),
+        ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [s.items],
   )

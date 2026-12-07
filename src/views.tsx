@@ -3,6 +3,7 @@ import { categoriesOf, ITEM_STATUSES, OFFER_STATUSES, STATUS_KEY, type OfferStat
 import { useStore } from './store'
 import { OfferCard } from './offer'
 import { AttachBox, PickSheet } from './sheets'
+import { RemindersSetup } from './reminders'
 import { Empty, Icon, ItemTag, SearchBox, StatusTag, Thumb } from './ui'
 import { formatPhone, lempiras, norm, relDay, shortDate, todayISO, addDays } from './util'
 
@@ -89,6 +90,7 @@ export function FollowUps() {
           </div>
           {tab === 'recordatorios' ? (
             <>
+              <RemindersSetup />
               <Group title="Vencidos" tone="overdue" list={groups.overdue} nav={nav} />
               <Group title="Hoy" tone="today" list={groups.today} nav={nav} />
               {dueCount === 0 && <p className="all-clear">No tenés a nadie pendiente para hoy.</p>}

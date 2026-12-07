@@ -18,6 +18,11 @@ Fotos y catálogo:
 Aviso de versión nueva:
 - Cada `vite build` genera `version.json` con un número de versión que también queda dentro de la app (`__BUILD_ID__`). La app publicada lo revisa al abrirse, al volver a ella y cada 30 minutos. Si cambió, muestra «Hay una versión nueva» con el botón Actualizar, que recarga la página sin tocar los datos.
 
+Avisos de seguimientos (sin servidor):
+- En Seguimientos → Recordatorios, «Activar avisos» pide permiso de notificaciones y registra Periodic Background Sync (`public/sw.js`). Chrome despierta a la app instalada más o menos una vez al día, cuando él decide; si hay seguimientos vencidos o para hoy, muestra un aviso (una vez por día, entre las 7 y las 21 h). Solo funciona con la app instalada en Chrome para Android o computadora. La hora no es exacta.
+- Para un aviso a la hora exacta, cada recordatorio tiene «Agregar a Google Calendar», que crea un evento a las 9:00 de ese día con el enlace al chat.
+- Un aviso puntual a una hora fija sin abrir la app necesitaría un servidor con Web Push.
+
 Supuestos de esta primera versión:
 - Recordatorios: lista de Vencidos / Hoy / Próximos 7 días en Seguimientos, sin notificaciones push.
 - Abrir WhatsApp no cambia estados; solo anota los artículos elegidos como «Por contactar».

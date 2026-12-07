@@ -91,3 +91,7 @@ export function lempiras(n: number | null): string {
 export function norm(s: string): string {
   return s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 }
+
+export function unitsLabel(n: number): string {
+  return n === 1 ? '1 disponible' : `${n} disponibles`
+}

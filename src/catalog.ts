@@ -123,7 +123,14 @@ async function drawCard(ctx: CanvasRenderingContext2D, item: Item, x: number, y:
   ty += 8
   ctx.fillStyle = item.price === null ? MUTED : GREEN
   ctx.font = `700 36px ${DISPLAY}`
-  ctx.fillText(item.price === null ? 'Precio a consultar' : lempiras(item.price), tx, ty)
+  const priceText = item.price === null ? 'Precio a consultar' : lempiras(item.price)
+  ctx.fillText(priceText, tx, ty)
+  if (item.quantity > 1) {
+    const pw = ctx.measureText(priceText).width
+    ctx.fillStyle = MUTED
+    ctx.font = `600 22px ${BODY}`
+    ctx.fillText(`· ${item.quantity} disponibles`, tx + pw + 12, ty - 2)
+  }
   ty += 38
   if (item.details.trim()) {
     ctx.fillStyle = MUTED

@@ -555,3 +555,16 @@ a { color: inherit; }
 .reminders-box.denied, .reminders-box.on-no-sync { background: var(--amber-bg); color: #5c3600; }
 .reminders-box.on { background: transparent; padding: 0 2px; color: var(--muted); }
 .cal-chip { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
+
+/* Cantidad */
+.stepper { display: inline-flex; align-items: center; gap: 4px; padding: 3px; border: 1.5px solid var(--line); border-radius: 12px; background: #fff; }
+.stepper .icon-btn { width: 40px; height: 40px; font-size: 1.3rem; font-weight: 600; }
+.stepper.small .icon-btn { width: 34px; height: 34px; font-size: 1.1rem; }
+.stepper-n, .qty-input { min-width: 44px; text-align: center; font-weight: 700; font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+.field .qty-input { width: 64px; border: 0; padding: 6px 0; background: transparent; }
+.stock-row { display: flex; align-items: center; gap: 12px; margin: -4px 0 12px; }
+.stock-label { font-weight: 650; color: var(--pine-3); }
+.qty-note { color: var(--muted); font-weight: 500; }
+.units-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 10px 0; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--st-sold) 10%, white); }
+.units-ask > span { flex-basis: 100%; font-weight: 600; }
+.sold-units { margin: 6px 0 0; }

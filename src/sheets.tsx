@@ -192,14 +192,18 @@ export function WhatsAppSheet({
 
 /**
  * Adjuntar solo los artículos elegidos: un PDF con ellos o sus fotos.
- * En el celular abre el menú Compartir; en la computadora descarga los archivos para adjuntarlos en WhatsApp.
+ * En el celular abre el menú Compartir. En la computadora muestra enlaces para guardar cada archivo:
+ * Chrome bloquea las descargas que no salen de un toque directo (por ejemplo, varias seguidas),
+ * así que cada archivo se guarda con su propio toque.
  */
 export function AttachBox({ items, contactName }: { items: Item[]; contactName?: string }) {
   const s = useStore()
   const share = canShareFiles()
   const [busy, setBusy] = useState<'pdf' | 'fotos' | null>(null)
-  const [done, setDone] = useState(false)
+  const [pdf, setPdf] = useState<{ key: string; link: DownloadLink } | null>(null)
   if (!items.length) return null
+  const key = items.map((i) => `${i.id}:${i.updatedAt}`).join('|') + s.settings.catalogFooter
+  const readyPdf = pdf && pdf.key === key ? pdf.link : null
   const photoCount = items.reduce((n, i) => n + i.photos.length, 0)
   const withPhotos = items.filter((i) => i.photos.length)
   const label = items.length === 1 ? items[0].name : `${items.length} artículos`
@@ -211,19 +215,16 @@ export function AttachBox({ items, contactName }: { items: Item[]; contactName?:
         ? `Equipos de ${cats[0].toLowerCase()}`
         : s.settings.catalogTitle
 
+  const makePdf = () => itemsPdf(items, { title: pdfTitle, footer: s.settings.catalogFooter }, `${slug(pdfTitle)}.pdf`)
+
   const sendPdf = async () => {
     setBusy('pdf')
     try {
-      const name = `${slug(pdfTitle)}.pdf`
-      const file = await itemsPdf(
-        items,
-        { title: pdfTitle, footer: s.settings.catalogFooter },
-        name,
-      )
-      const r = await shareFiles([file], items.length === 1 ? itemCaption(items[0]) : pdfTitle)
-      if (r === 'downloaded') {
-        setDone(true)
-        s.toast('PDF descargado. Adjuntalo en el chat de WhatsApp')
+      const file = await makePdf()
+      if (share) await shareFiles([file], items.length === 1 ? itemCaption(items[0]) : pdfTitle)
+      else {
+        if (pdf) URL.revokeObjectURL(pdf.link.url)
+        setPdf({ key, link: { name: file.name, url: URL.createObjectURL(file), pdf: true } })
       }
     } finally {
       setBusy(null)
@@ -233,64 +234,128 @@ export function AttachBox({ items, contactName }: { items: Item[]; contactName?:
     setBusy('fotos')
     try {
       await shareItems(items, s.toast)
-      if (!share) setDone(true)
     } finally {
       setBusy(null)
     }
   }
 
-  return (
-    <div className="attach">
-      <p className="attach-title">
-        <Icon name="share" size={18} /> Adjuntar solo {items.length === 1 ? 'este artículo' : 'estos artículos'}
-      </p>
-      <div className="row-btns left">
-        <button type="button" className="btn ghost" disabled={!!busy} onClick={sendPdf}>
-          <Icon name="book" size={18} /> {busy === 'pdf' ? 'Armando PDF…' : `${share ? 'Enviar' : 'Descargar'} PDF (${label})`}
-        </button>
-        {photoCount > 0 && (
-          <button type="button" className="btn ghost" disabled={!!busy} onClick={sendPhotos}>
-            <Icon name="image" size={18} /> {share ? 'Enviar' : 'Descargar'} {photoCount === 1 ? 'la foto' : `${photoCount} fotos`}
+  const title = (
+    <p className="attach-title">
+      <Icon name="share" size={18} /> Adjuntar solo {items.length === 1 ? 'este artículo' : 'estos artículos'}
+    </p>
+  )
+
+  if (share)
+    return (
+      <div className="attach">
+        {title}
+        <div className="row-btns left">
+          <button type="button" className="btn ghost" disabled={!!busy} onClick={sendPdf}>
+            <Icon name="book" size={18} /> {busy === 'pdf' ? 'Armando PDF…' : `Enviar PDF (${label})`}
           </button>
-        )}
-      </div>
-      {share ? (
+          {photoCount > 0 && (
+            <button type="button" className="btn ghost" disabled={!!busy} onClick={sendPhotos}>
+              <Icon name="image" size={18} /> Enviar {photoCount === 1 ? 'la foto' : `${photoCount} fotos`}
+            </button>
+          )}
+        </div>
         <p className="hint">
           {contactName
             ? `Primero abrí el chat y mandá el mensaje. Después tocá un botón, elegí WhatsApp y el chat de ${contactName}.`
             : 'Tocá un botón y elegí WhatsApp y el chat. Las fotos van con el nombre y el precio.'}
         </p>
-      ) : (
-        <>
-          <ol className={`steps ${done ? 'on' : ''}`}>
-            <li>{contactName ? 'Abrí WhatsApp y mandá el mensaje.' : 'Abrí el chat en WhatsApp Web o en la app de WhatsApp.'}</li>
-            <li>Descargá el PDF o las fotos con los botones de arriba.</li>
-            <li>
-              En el chat tocá <strong>+</strong> (o el clip), elegí <strong>Documento</strong> para el PDF o{' '}
-              <strong>Fotos y videos</strong> para las fotos, y buscalas en <strong>Descargas</strong>. También podés arrastrarlas al
-              chat.
-            </li>
-          </ol>
-          {withPhotos.length > 0 && (
-            <div className="copy-row">
-              <span className="hint">O copiá una foto y pegala en el chat con Ctrl+V:</span>
-              {withPhotos.map((i) => (
-                <button
-                  key={i.id}
-                  type="button"
-                  className="chip"
-                  onClick={async () => {
-                    const ok = await copyPhoto(i.photos[0])
-                    s.toast(ok ? `Foto de ${i.name} copiada: pegala con Ctrl+V` : 'Este navegador no deja copiar la foto')
-                  }}
-                >
-                  <Thumb src={i.photos[0]} size={24} /> {i.name}
-                </button>
-              ))}
-            </div>
-          )}
-        </>
+      </div>
+    )
+
+  return (
+    <div className="attach">
+      {title}
+      <div className="attach-group">
+        <span className="attach-label">PDF con {items.length === 1 ? 'este artículo' : `estos ${items.length} artículos`}</span>
+        {readyPdf ? (
+          <FileLinks files={[readyPdf]} />
+        ) : (
+          <div className="row-btns left">
+            <button type="button" className="btn ghost" disabled={!!busy} onClick={sendPdf}>
+              <Icon name="book" size={18} /> {busy === 'pdf' ? 'Armando PDF…' : `Armar PDF (${label})`}
+            </button>
+          </div>
+        )}
+      </div>
+      {photoCount > 0 && (
+        <div className="attach-group">
+          <span className="attach-label">Fotos (tocá cada una para guardarla)</span>
+          <FileLinks files={photoLinks(withPhotos)} photos />
+        </div>
       )}
+      <ol className="steps">
+        <li>{contactName ? 'Abrí WhatsApp y mandá el mensaje.' : 'Abrí el chat en WhatsApp Web o en la app de WhatsApp.'}</li>
+        <li>
+          Guardá el PDF o las fotos con los botones de arriba. Quedan en <strong>Descargas</strong>.
+        </li>
+        <li>
+          En el chat tocá <strong>+</strong> (o el clip), elegí <strong>Documento</strong> para el PDF o{' '}
+          <strong>Fotos y videos</strong> para las fotos, y buscalos en <strong>Descargas</strong>. También podés arrastrarlos al
+          chat.
+        </li>
+      </ol>
+      {withPhotos.length > 0 && (
+        <div className="copy-row">
+          <span className="hint">O copiá una foto y pegala en el chat con Ctrl+V:</span>
+          {withPhotos.map((i) => (
+            <button
+              key={i.id}
+              type="button"
+              className="chip"
+              onClick={async () => {
+                const ok = await copyPhoto(i.photos[0])
+                s.toast(ok ? `Foto de ${i.name} copiada: pegala con Ctrl+V` : 'Este navegador no deja copiar la foto')
+              }}
+            >
+              <Thumb src={i.photos[0]} size={24} /> {i.name}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export interface DownloadLink {
+  name: string
+  url: string // data URL o blob URL
+  pdf?: boolean
+}
+
+export function photoLinks(items: Item[]): DownloadLink[] {
+  return items.flatMap((i) =>
+    i.photos.map((url, n) => ({ name: `${slug(i.name)}${i.photos.length > 1 ? `-${n + 1}` : ''}.jpg`, url })),
+  )
+}
+
+/** Enlaces para guardar (y abrir, si es PDF) cada archivo con un toque. */
+export function FileLinks({ files, photos }: { files: DownloadLink[]; photos?: boolean }) {
+  const s = useStore()
+  return (
+    <div className={`file-links ${photos ? 'photos' : ''}`}>
+      {files.map((f) => (
+        <span key={f.name + f.url.length} className="file-link">
+          <a
+            className={photos ? 'chip' : 'btn primary'}
+            href={f.url}
+            download={f.name}
+            onClick={() => s.toast(`Guardando ${f.name} en Descargas`)}
+          >
+            {photos ? <Thumb src={f.url} size={28} /> : <Icon name="save" size={18} />}
+            {photos ? f.name : `Guardar ${f.name}`}
+          </a>
+          {f.pdf && (
+            <a className="btn ghost" href={f.url} target="_blank" rel="noopener">
+              Abrir PDF
+            </a>
+          )}
+        </span>
+      ))}
     </div>
   )
 }

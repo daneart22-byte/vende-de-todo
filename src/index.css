@@ -494,3 +494,10 @@ a { color: inherit; }
 @media (min-width: 900px) {
   .update-banner { left: auto; right: 24px; top: 20px; max-width: 520px; }
 }
+.attach-group { display: grid; gap: 6px; }
+.attach-label { font-size: 0.85rem; font-weight: 600; color: var(--pine-3); }
+.file-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.file-link { display: inline-flex; flex-wrap: wrap; gap: 8px; }
+.file-links a { text-decoration: none; }
+.file-links.photos .chip { display: inline-flex; align-items: center; gap: 6px; }
+.file-links.photos .thumb { border-radius: 6px; }

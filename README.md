@@ -15,6 +15,9 @@ Fotos y catálogo:
 - «Adjuntar solo estos artículos» (al escribir a un contacto y en la ficha del artículo) arma un PDF o junta las fotos de los artículos marcados. En el celular usa el menú Compartir (se elige WhatsApp y el chat). En la computadora los descarga para adjuntarlos en WhatsApp Web, porque el menú Compartir de Windows no siempre le pasa las fotos a WhatsApp. `wa.me` no permite adjuntar archivos, por eso es un paso aparte del mensaje.
 - «Catálogo» (en Artículos) arma páginas de 1080×1350 con 4 artículos cada una (portada, nombre, precio, detalles) y las comparte como fotos o como PDF. Los vendidos no salen.
 
+Aviso de versión nueva:
+- Cada `vite build` genera `version.json` con un número de versión que también queda dentro de la app (`__BUILD_ID__`). La app publicada lo revisa al abrirse, al volver a ella y cada 30 minutos. Si cambió, muestra «Hay una versión nueva» con el botón Actualizar, que recarga la página sin tocar los datos.
+
 Supuestos de esta primera versión:
 - Recordatorios: lista de Vencidos / Hoy / Próximos 7 días en Seguimientos, sin notificaciones push.
 - Abrir WhatsApp no cambia estados; solo anota los artículos elegidos como «Por contactar».

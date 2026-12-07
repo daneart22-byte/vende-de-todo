@@ -3,6 +3,7 @@ import { StoreProvider, useStore } from './store'
 import { buildBackup, validateBackup, DEFAULT_TEMPLATE, type Contact, type Item, type Snapshot } from './data'
 import { ContactForm, ItemForm, WhatsAppSheet } from './sheets'
 import { CatalogSheet } from './catalogSheet'
+import { UpdateBanner } from './update'
 import { ContactDetail, ContactList, FollowUps, ItemDetail, ItemList, NavCtx, type Nav } from './views'
 import { Empty, Icon, Sheet, useIsDesktop, type IconName } from './ui'
 import { todayISO } from './util'
@@ -180,6 +181,8 @@ function Shell() {
         {modal?.kind === 'item' && <ItemForm item={modal.item} onClose={close} onSaved={(i) => nav.go(`#/articulos/${i.id}`)} />}
         {modal?.kind === 'backup' && <BackupSheet onClose={close} />}
         {modal?.kind === 'catalog' && <CatalogSheet onClose={close} />}
+
+        <UpdateBanner />
 
         <div className="toasts" role="status" aria-live="polite">
           {s.toasts.map((t) => (

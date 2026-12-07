@@ -1,10 +1,9 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react'
-import { ITEM_STATUSES, STATUS_KEY, type Contact, type Item, type ItemStatus, type Offer } from './data'
+import { categoriesOf, ITEM_STATUSES, STATUS_KEY, type Contact, type Item, type ItemStatus, type Offer } from './data'
 import { useStore } from './store'
 import { OfferCard } from './offer'
-import { PickSheet, SharePhotosButton } from './sheets'
+import { AttachBox, PickSheet } from './sheets'
 import { Empty, Icon, ItemTag, SearchBox, StatusTag, Thumb } from './ui'
-import { canShareFiles } from './photos'
 import { formatPhone, lempiras, norm, relDay, shortDate, todayISO, addDays } from './util'
 
 export interface Nav {
@@ -332,8 +331,15 @@ export function ItemList({ selectedId }: { selectedId?: string }) {
   const nav = useNav()
   const [q, setQ] = useState('')
   const [filter, setFilter] = useState<ItemStatus | 'Todos'>('Todos')
+  const [cat, setCat] = useState('')
+  const cats = categoriesOf(s.items)
   const list = s.items
-    .filter((i) => (filter === 'Todos' || i.status === filter) && norm(i.name).includes(norm(q.trim())))
+    .filter(
+      (i) =>
+        (filter === 'Todos' || i.status === filter) &&
+        (!cat || i.category.trim().toLowerCase() === cat.toLowerCase()) &&
+        (norm(i.name).includes(norm(q.trim())) || norm(i.category).includes(norm(q.trim()))),
+    )
     .sort((a, b) => ITEM_STATUSES.indexOf(a.status) - ITEM_STATUSES.indexOf(b.status) || a.name.localeCompare(b.name))
 
   return (
@@ -355,6 +361,15 @@ export function ItemList({ selectedId }: { selectedId?: string }) {
             </button>
           ))}
         </div>
+        {cats.length > 0 && (
+          <div className="chips" role="radiogroup" aria-label="Filtrar por categoría">
+            {['', ...cats].map((c) => (
+              <button key={c || 'todas'} role="radio" aria-checked={cat === c} className={`chip ${cat === c ? 'on' : ''}`} onClick={() => setCat(c)}>
+                {c || 'Todas las categorías'}
+              </button>
+            ))}
+          </div>
+        )}
       </header>
       {s.items.length === 0 ? (
         <Empty title="Cargá lo que tenés a la venta">
@@ -375,7 +390,10 @@ export function ItemList({ selectedId }: { selectedId?: string }) {
                 <Thumb src={i.photos[0]} size={64} alt="" />
                 <button className="card-main" onClick={() => nav.go(`#/articulos/${i.id}`)}>
                   <span className="card-title">{i.name}</span>
-                  <span className="card-sub price">{lempiras(i.price)}</span>
+                  <span className="card-sub price">
+                    {lempiras(i.price)}
+                    {i.category && <span className="pick-cat">{i.category}</span>}
+                  </span>
                   <span className="card-sub">
                     {offers.length === 0
                       ? 'Sin interesados'
@@ -417,7 +435,10 @@ export function ItemDetail({ id, showBack }: { id: string; showBack: boolean }) 
       <header className="detail-head">
         <div>
           <h1>{i.name}</h1>
-          <p className="big-price">{lempiras(i.price)}</p>
+          <p className="big-price">
+            {lempiras(i.price)}
+            {i.category && <span className="pick-cat">{i.category}</span>}
+          </p>
           {i.details && <p className="notes">{i.details}</p>}
           <div className="seg compact">
             {ITEM_STATUSES.map((st) => (
@@ -439,16 +460,7 @@ export function ItemDetail({ id, showBack }: { id: string; showBack: boolean }) 
         </div>
       </header>
 
-      {i.photos.length > 0 && (
-        <div className="share-bar">
-          <SharePhotosButton items={[i]} className="btn wa" />
-          <p className="hint">
-            {canShareFiles()
-              ? 'Abre el menú Compartir: elegí WhatsApp y el chat. Van las fotos con el nombre y el precio.'
-              : 'En la computadora: descargalas o copiá la portada y pegala en el chat de WhatsApp Web. El nombre y el precio quedan copiados.'}
-          </p>
-        </div>
-      )}
+      <AttachBox items={[i]} />
 
       <div className="section-head">
         <h2>Interesados</h2>

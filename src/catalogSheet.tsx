@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react'
 import { useStore } from './store'
 import { Icon, ItemTag, Sheet, Thumb } from './ui'
-import { lempiras, shortDate, todayISO } from './util'
-import { renderCatalog, pagesToPdf, PER_PAGE } from './catalog'
+import { lempiras, todayISO } from './util'
+import { catalogDateLabel, renderCatalog, pagesToPdf, PER_PAGE } from './catalog'
+import { CategoryPicker } from './sheets'
 import { canShareFiles, downloadFiles, shareFiles, slug, toFiles } from './photos'
 
 export function CatalogSheet({ onClose }: { onClose: () => void }) {
@@ -22,8 +23,7 @@ export function CatalogSheet({ onClose }: { onClose: () => void }) {
   const noPhoto = chosen.filter((i) => !i.photos.length).length
   const pageCount = Math.ceil(chosen.length / PER_PAGE)
 
-  const year = todayISO().slice(0, 4)
-  const dateLabel = `${shortDate(todayISO())} ${year}`
+  const dateLabel = catalogDateLabel()
   const fileBase = `${slug(title || 'catalogo')}-${todayISO()}`
 
   const build = async () => {
@@ -107,7 +107,7 @@ export function CatalogSheet({ onClose }: { onClose: () => void }) {
           </label>
           <label className="field">
             <span className="field-label">Pie de página</span>
-            <input value={footer} onChange={(e) => setFooter(e.target.value)} placeholder="Tu nombre y cómo contactarte" />
+            <input value={footer} onChange={(e) => setFooter(e.target.value)} placeholder="Ej. tu nombre y tu WhatsApp (opcional)" />
           </label>
 
           <fieldset className="pick">
@@ -116,7 +116,14 @@ export function CatalogSheet({ onClose }: { onClose: () => void }) {
               {pageCount > 1 ? `, ${pageCount} páginas` : ''})
             </legend>
             {options.length === 0 && <p className="muted">No tenés artículos disponibles.</p>}
-            {options.length > 1 && (
+            <CategoryPicker
+              items={options}
+              onPick={(ids, c) => {
+                setSel(ids)
+                if (c && (title === s.settings.catalogTitle || /^Equipos de /.test(title))) setTitle(`Equipos de ${c.toLowerCase()}`)
+              }}
+            />
+            {options.length > 1 && !options.some((i) => i.category) && (
               <button
                 type="button"
                 className="link-btn"
@@ -133,7 +140,10 @@ export function CatalogSheet({ onClose }: { onClose: () => void }) {
                   onChange={() => setSel(sel.includes(i.id) ? sel.filter((x) => x !== i.id) : [...sel, i.id])}
                 />
                 <Thumb src={i.photos[0]} size={44} />
-                <span className="pick-name">{i.name}</span>
+                <span className="pick-name">
+                  {i.name}
+                  {i.category && <span className="pick-cat">{i.category}</span>}
+                </span>
                 <span className="pick-meta">{lempiras(i.price)}</span>
                 {i.status !== 'Disponible' && <ItemTag status={i.status} />}
               </label>

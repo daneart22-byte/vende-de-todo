@@ -1,9 +1,10 @@
 import { useMemo, useRef, useState } from 'react'
 import { useStore } from './store'
-import { ITEM_STATUSES, uid, type Contact, type Item, type ItemStatus } from './data'
+import { categoriesOf, ITEM_STATUSES, uid, type Contact, type Item, type ItemStatus } from './data'
+import { itemsPdf } from './catalog'
 import { Icon, ItemTag, Sheet, Thumb, useIsDesktop } from './ui'
 import { addDays, buildMessage, formatPhone, lempiras, normalizePhone, phoneProblem, todayISO, waLink } from './util'
-import { askPersistentStorage, canShareFiles, compressPhoto, copyPhoto, MAX_PHOTOS, shareFiles, toFiles } from './photos'
+import { askPersistentStorage, canShareFiles, compressPhoto, copyPhoto, MAX_PHOTOS, shareFiles, slug, toFiles } from './photos'
 
 /** Texto que acompaña las fotos de un artículo. */
 export function itemCaption(i: Item): string {
@@ -34,50 +35,10 @@ export async function shareItems(items: Item[], toast: (t: string) => void) {
     } catch {
       /* no pasa nada */
     }
-    toast('Fotos descargadas: arrastralas al chat de WhatsApp Web. El texto quedó copiado')
+    toast(`${files.length === 1 ? 'Foto descargada' : `${files.length} fotos descargadas`}. Adjuntalas en el chat de WhatsApp`)
   }
 }
 
-/** Botón para mandar las fotos de los artículos elegidos. */
-export function SharePhotosButton({ items, className = 'btn ghost' }: { items: Item[]; className?: string }) {
-  const s = useStore()
-  const desktop = useIsDesktop()
-  const count = items.reduce((n, i) => n + i.photos.length, 0)
-  const [busy, setBusy] = useState(false)
-  if (!count) return null
-  const single = items.length === 1 && items[0].photos.length >= 1
-  return (
-    <span className="share-photos">
-      <button
-        type="button"
-        className={className}
-        disabled={busy}
-        onClick={async () => {
-          setBusy(true)
-          try {
-            await shareItems(items, s.toast)
-          } finally {
-            setBusy(false)
-          }
-        }}
-      >
-        <Icon name="share" size={18} /> {canShareFiles() ? 'Enviar' : 'Descargar'} {count === 1 ? 'la foto' : `${count} fotos`}
-      </button>
-      {desktop && single && (
-        <button
-          type="button"
-          className="link-btn"
-          onClick={async () => {
-            const ok = await copyPhoto(items[0].photos[0])
-            s.toast(ok ? 'Foto copiada: pegala en el chat con Ctrl+V' : 'Este navegador no deja copiar la foto')
-          }}
-        >
-          <Icon name="copy" size={16} /> Copiar portada
-        </button>
-      )}
-    </span>
-  )
-}
 
 /* ================= WhatsApp ================= */
 
@@ -152,16 +113,6 @@ export function WhatsAppSheet({
           >
             <Icon name="whatsapp" size={22} /> Abrir WhatsApp
           </a>
-          {selectedItems.some((i) => i.photos.length) && (
-            <div className="wa-photos">
-              <p className="hint">
-                {opened
-                  ? 'Ahora mandale las fotos: tocá el botón, elegí WhatsApp y el chat de ' + contact.name + '.'
-                  : 'Primero abrí el chat con el mensaje; después volvé y mandale las fotos.'}
-              </p>
-              <SharePhotosButton items={selectedItems} />
-            </div>
-          )}
           {opened && (
             <div className="after-open">
               <p className="hint">¿Ya enviaste el mensaje?</p>
@@ -190,12 +141,22 @@ export function WhatsAppSheet({
 
       <fieldset className="pick">
         <legend>Artículos para ofrecer</legend>
+        <CategoryPicker
+          items={choices.filter((i) => i.status !== 'Vendido')}
+          onPick={(ids) => {
+            setSelected(ids)
+            if (!edited) setMessage(buildMessage(s.settings.template, names(ids)))
+          }}
+        />
         {choices.length === 0 && <p className="muted">Todavía no cargaste artículos. Podés escribir el mensaje igual.</p>}
         {choices.map((i) => (
           <label key={i.id} className={`pick-row ${selected.includes(i.id) ? 'on' : ''}`}>
             <input type="checkbox" checked={selected.includes(i.id)} onChange={() => toggle(i.id)} />
             <Thumb src={i.photos[0]} size={44} />
-            <span className="pick-name">{i.name}</span>
+            <span className="pick-name">
+              {i.name}
+              {i.category && <span className="pick-cat">{i.category}</span>}
+            </span>
             <span className="pick-meta">{lempiras(i.price)}</span>
             {i.status !== 'Disponible' && <ItemTag status={i.status} />}
           </label>
@@ -224,7 +185,140 @@ export function WhatsAppSheet({
           Volver al mensaje original
         </button>
       )}
+      <AttachBox items={selectedItems} contactName={contact.name} />
     </Sheet>
+  )
+}
+
+/**
+ * Adjuntar solo los artículos elegidos: un PDF con ellos o sus fotos.
+ * En el celular abre el menú Compartir; en la computadora descarga los archivos para adjuntarlos en WhatsApp.
+ */
+export function AttachBox({ items, contactName }: { items: Item[]; contactName?: string }) {
+  const s = useStore()
+  const share = canShareFiles()
+  const [busy, setBusy] = useState<'pdf' | 'fotos' | null>(null)
+  const [done, setDone] = useState(false)
+  if (!items.length) return null
+  const photoCount = items.reduce((n, i) => n + i.photos.length, 0)
+  const withPhotos = items.filter((i) => i.photos.length)
+  const label = items.length === 1 ? items[0].name : `${items.length} artículos`
+  const cats = categoriesOf(items)
+  const pdfTitle =
+    items.length === 1
+      ? items[0].name
+      : cats.length === 1 && items.every((i) => i.category.trim())
+        ? `Equipos de ${cats[0].toLowerCase()}`
+        : s.settings.catalogTitle
+
+  const sendPdf = async () => {
+    setBusy('pdf')
+    try {
+      const name = `${slug(pdfTitle)}.pdf`
+      const file = await itemsPdf(
+        items,
+        { title: pdfTitle, footer: s.settings.catalogFooter },
+        name,
+      )
+      const r = await shareFiles([file], items.length === 1 ? itemCaption(items[0]) : pdfTitle)
+      if (r === 'downloaded') {
+        setDone(true)
+        s.toast('PDF descargado. Adjuntalo en el chat de WhatsApp')
+      }
+    } finally {
+      setBusy(null)
+    }
+  }
+  const sendPhotos = async () => {
+    setBusy('fotos')
+    try {
+      await shareItems(items, s.toast)
+      if (!share) setDone(true)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  return (
+    <div className="attach">
+      <p className="attach-title">
+        <Icon name="share" size={18} /> Adjuntar solo {items.length === 1 ? 'este artículo' : 'estos artículos'}
+      </p>
+      <div className="row-btns left">
+        <button type="button" className="btn ghost" disabled={!!busy} onClick={sendPdf}>
+          <Icon name="book" size={18} /> {busy === 'pdf' ? 'Armando PDF…' : `${share ? 'Enviar' : 'Descargar'} PDF (${label})`}
+        </button>
+        {photoCount > 0 && (
+          <button type="button" className="btn ghost" disabled={!!busy} onClick={sendPhotos}>
+            <Icon name="image" size={18} /> {share ? 'Enviar' : 'Descargar'} {photoCount === 1 ? 'la foto' : `${photoCount} fotos`}
+          </button>
+        )}
+      </div>
+      {share ? (
+        <p className="hint">
+          {contactName
+            ? `Primero abrí el chat y mandá el mensaje. Después tocá un botón, elegí WhatsApp y el chat de ${contactName}.`
+            : 'Tocá un botón y elegí WhatsApp y el chat. Las fotos van con el nombre y el precio.'}
+        </p>
+      ) : (
+        <>
+          <ol className={`steps ${done ? 'on' : ''}`}>
+            <li>{contactName ? 'Abrí WhatsApp y mandá el mensaje.' : 'Abrí el chat en WhatsApp Web o en la app de WhatsApp.'}</li>
+            <li>Descargá el PDF o las fotos con los botones de arriba.</li>
+            <li>
+              En el chat tocá <strong>+</strong> (o el clip), elegí <strong>Documento</strong> para el PDF o{' '}
+              <strong>Fotos y videos</strong> para las fotos, y buscalas en <strong>Descargas</strong>. También podés arrastrarlas al
+              chat.
+            </li>
+          </ol>
+          {withPhotos.length > 0 && (
+            <div className="copy-row">
+              <span className="hint">O copiá una foto y pegala en el chat con Ctrl+V:</span>
+              {withPhotos.map((i) => (
+                <button
+                  key={i.id}
+                  type="button"
+                  className="chip"
+                  onClick={async () => {
+                    const ok = await copyPhoto(i.photos[0])
+                    s.toast(ok ? `Foto de ${i.name} copiada: pegala con Ctrl+V` : 'Este navegador no deja copiar la foto')
+                  }}
+                >
+                  <Thumb src={i.photos[0]} size={24} /> {i.name}
+                </button>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  )
+}
+
+/** Fichas para marcar de una vez todos los artículos de una categoría. */
+export function CategoryPicker({ items, onPick }: { items: Item[]; onPick: (ids: string[], cat: string) => void }) {
+  const cats = categoriesOf(items)
+  if (!cats.length) return null
+  return (
+    <div className="chips cat-chips" aria-label="Elegir por categoría">
+      <span className="hint">Elegir:</span>
+      {cats.map((c) => (
+        <button
+          key={c}
+          type="button"
+          className="chip"
+          onClick={() => onPick(items.filter((i) => i.category.trim().toLowerCase() === c.toLowerCase()).map((i) => i.id), c)}
+        >
+          Solo {c}
+        </button>
+      ))}
+      <button type="button" className="chip" onClick={() => onPick(items.map((i) => i.id), '')}>
+        Todos
+      </button>
+      <button type="button" className="chip" onClick={() => onPick([], '')}>
+        Ninguno
+      </button>
+    </div>
   )
 }
 
@@ -369,6 +463,8 @@ export function ItemForm({ item, onClose, onSaved }: { item?: Item; onClose: () 
   const [price, setPrice] = useState(item?.price != null ? String(item.price) : '')
   const [status, setStatus] = useState<ItemStatus>(item?.status ?? 'Disponible')
   const [details, setDetails] = useState(item?.details ?? '')
+  const [category, setCategory] = useState(item?.category ?? '')
+  const cats = categoriesOf(s.items, true)
   const [photos, setPhotos] = useState<string[]>(item?.photos ?? [])
   const [loadingPhotos, setLoadingPhotos] = useState(0)
   const [tried, setTried] = useState(false)
@@ -385,6 +481,7 @@ export function ItemForm({ item, onClose, onSaved }: { item?: Item; onClose: () 
       price: priceNum,
       status,
       details: details.trim(),
+      category: category.trim(),
       photos,
     })
     s.toast(item ? 'Artículo guardado' : 'Artículo agregado')
@@ -422,6 +519,36 @@ export function ItemForm({ item, onClose, onSaved }: { item?: Item; onClose: () 
           </div>
           {tried && priceErr && <span className="err">{priceErr}</span>}
         </label>
+        <div className="field">
+          <label className="field-label" htmlFor="item-cat">
+            Categoría (opcional)
+          </label>
+          <input
+            id="item-cat"
+            list="item-cats"
+            value={category}
+            onChange={(e) => setCategory(e.target.value)}
+            placeholder="Ej. Laboratorio"
+          />
+          <datalist id="item-cats">
+            {cats.map((c) => (
+              <option key={c} value={c} />
+            ))}
+          </datalist>
+          <div className="chips small">
+            {cats.map((c) => (
+              <button
+                type="button"
+                key={c}
+                className={`chip ${category.trim().toLowerCase() === c.toLowerCase() ? 'on' : ''}`}
+                onClick={() => setCategory(category.trim().toLowerCase() === c.toLowerCase() ? '' : c)}
+              >
+                {c}
+              </button>
+            ))}
+          </div>
+          <span className="hint">Sirve para mandar de una vez, por ejemplo, solo los equipos de laboratorio.</span>
+        </div>
         <label className="field">
           <span className="field-label">Detalles (opcional, salen en el catálogo)</span>
           <textarea

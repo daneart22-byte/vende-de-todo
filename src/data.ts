@@ -44,6 +44,8 @@ export interface Item {
   name: string
   price: number | null // lempiras
   status: ItemStatus
+  details: string // descripción corta para el catálogo (marca, estado, medidas…)
+  photos: string[] // fotos comprimidas (JPEG en data URL); la primera es la portada
   createdAt: string
   updatedAt: string
 }
@@ -64,7 +66,12 @@ export interface Offer {
 export interface Settings {
   id: 'settings'
   template: string
+  catalogTitle: string
+  catalogFooter: string
 }
+
+export const DEFAULT_CATALOG_TITLE = 'Equipos a la venta'
+export const DEFAULT_CATALOG_FOOTER = 'Dr. Dannee Escoto · Consultas por WhatsApp'
 
 export const DEFAULT_TEMPLATE =
   'Hola, soy el Dr. Dannee Escoto. Tengo a la venta {articulos}. ¿Le interesa que le envíe fotos, precio y detalles?'
@@ -108,7 +115,25 @@ export async function loadAll(): Promise<Snapshot> {
     d.getAll('offers'),
     d.get('meta', 'settings'),
   ])
-  return { contacts, items, offers, settings: settings ?? { id: 'settings', template: DEFAULT_TEMPLATE } }
+  return {
+    contacts,
+    items: items.map(fillItem),
+    offers,
+    settings: fillSettings(settings),
+  }
+}
+
+/** Los artículos guardados antes de las fotos no tienen `details` ni `photos`. */
+export function fillItem(i: Item): Item {
+  return { ...i, details: i.details ?? '', photos: Array.isArray(i.photos) ? i.photos : [] }
+}
+export function fillSettings(s: Partial<Settings> | undefined): Settings {
+  return {
+    id: 'settings',
+    template: typeof s?.template === 'string' ? s.template : DEFAULT_TEMPLATE,
+    catalogTitle: typeof s?.catalogTitle === 'string' ? s.catalogTitle : DEFAULT_CATALOG_TITLE,
+    catalogFooter: typeof s?.catalogFooter === 'string' ? s.catalogFooter : DEFAULT_CATALOG_FOOTER,
+  }
 }
 
 export const uid = () =>
@@ -158,7 +183,7 @@ export async function deleteItem(id: string) {
 /* ---------- Respaldo JSON ---------- */
 
 export const BACKUP_APP = 'vende-de-todo'
-export const BACKUP_VERSION = 1
+export const BACKUP_VERSION = 2 // 2: artículos con fotos y descripción
 
 export function buildBackup(s: Snapshot) {
   return {
@@ -225,6 +250,10 @@ export function validateBackup(raw: unknown): Snapshot {
     name: it.name!,
     price: typeof it.price === 'number' ? it.price : null,
     status: it.status!,
+    details: typeof it.details === 'string' ? it.details : '',
+    photos: Array.isArray(it.photos)
+      ? it.photos.filter((p): p is string => typeof p === 'string' && p.startsWith('data:image/'))
+      : [],
     createdAt: it.createdAt ?? now,
     updatedAt: it.updatedAt ?? now,
   }))
@@ -239,13 +268,7 @@ export function validateBackup(raw: unknown): Snapshot {
     createdAt: o.createdAt ?? now,
     updatedAt: o.updatedAt ?? now,
   }))
-  const s = r.settings as Partial<Settings> | undefined
-  return {
-    contacts,
-    items,
-    offers,
-    settings: { id: 'settings', template: s && isStr(s.template) ? s.template! : DEFAULT_TEMPLATE },
-  }
+  return { contacts, items, offers, settings: fillSettings(r.settings as Partial<Settings> | undefined) }
 }
 
 export async function replaceAll(s: Snapshot) {

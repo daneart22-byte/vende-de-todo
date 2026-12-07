@@ -13,13 +13,13 @@ interface Store extends Snapshot {
   offersByItem: Map<string, Offer[]>
   saveContact: (c: Omit<Contact, 'createdAt' | 'updatedAt' | 'lastContactAt'> & Partial<Contact>) => Promise<Contact>
   removeContact: (id: string) => Promise<void>
-  saveItem: (i: Omit<Item, 'createdAt' | 'updatedAt'> & Partial<Item>) => Promise<Item>
+  saveItem: (i: Omit<Item, 'createdAt' | 'updatedAt' | 'details' | 'photos'> & Partial<Item>) => Promise<Item>
   removeItem: (id: string) => Promise<void>
   ensureOffers: (contactId: string, itemIds: string[]) => Promise<void>
   removeOffer: (id: string) => Promise<void>
   updateOffer: (id: string, patch: Partial<Pick<Offer, 'status' | 'note' | 'followUpAt' | 'lastContactAt'>>) => Promise<void>
   markContacted: (contactId: string, itemIds: string[], followUpAt: string | null) => Promise<void>
-  saveTemplate: (t: string) => Promise<void>
+  saveSettings: (patch: Partial<Omit<db.Settings, 'id'>>) => Promise<void>
   replaceAll: (s: Snapshot) => Promise<void>
   toast: (text: string) => void
   toasts: Toast[]
@@ -35,7 +35,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     contacts: [],
     items: [],
     offers: [],
-    settings: { id: 'settings', template: db.DEFAULT_TEMPLATE },
+    settings: db.fillSettings(undefined),
   })
   const [ready, setReady] = useState(false)
   const [toasts, setToasts] = useState<Toast[]>([])
@@ -98,7 +98,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     async saveItem(i) {
       const now = new Date().toISOString()
       const prev = await db.getItem(i.id)
-      const full: Item = { ...prev, ...i, createdAt: prev?.createdAt ?? now, updatedAt: now }
+      const full: Item = { details: '', photos: [], ...(prev && db.fillItem(prev)), ...i, createdAt: prev?.createdAt ?? now, updatedAt: now }
       await db.putItem(full)
       await reload()
       return full
@@ -170,8 +170,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       )
       await reload()
     },
-    async saveTemplate(template) {
-      await db.putSettings({ id: 'settings', template })
+    async saveSettings(patch) {
+      await db.putSettings({ ...snap.settings, ...patch, id: 'settings' })
       await reload()
     },
     async replaceAll(s) {

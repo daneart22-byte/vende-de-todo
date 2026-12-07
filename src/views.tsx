@@ -5,6 +5,7 @@ import { OfferCard } from './offer'
 import { AttachBox, PickSheet } from './sheets'
 import { RemindersSetup } from './reminders'
 import { Empty, Icon, ItemTag, SearchBox, StatusTag, Thumb } from './ui'
+import { unitsLabel } from './util'
 import { formatPhone, lempiras, norm, relDay, shortDate, todayISO, addDays } from './util'
 
 export interface Nav {
@@ -582,6 +583,7 @@ export function ItemList({ selectedId }: { selectedId?: string }) {
                   <span className="card-title">{i.name}</span>
                   <span className="card-sub price">
                     {lempiras(i.price)}
+                    {i.status !== 'Vendido' && i.quantity > 1 && <span className="qty-note"> · {unitsLabel(i.quantity)}</span>}
                     {i.category && <span className="pick-cat">{i.category}</span>}
                   </span>
                   <span className="card-sub">
@@ -629,6 +631,22 @@ export function ItemDetail({ id, showBack }: { id: string; showBack: boolean }) 
             {lempiras(i.price)}
             {i.category && <span className="pick-cat">{i.category}</span>}
           </p>
+          <div className="stock-row">
+            <span className="stock-label">{i.quantity === 0 ? 'Sin unidades' : unitsLabel(i.quantity)}</span>
+            <div className="stepper small">
+              <button
+                className="icon-btn"
+                aria-label="Una unidad menos"
+                disabled={i.quantity === 0}
+                onClick={() => s.saveItem({ ...i, quantity: i.quantity - 1 })}
+              >
+                −
+              </button>
+              <button className="icon-btn" aria-label="Una unidad más" onClick={() => s.saveItem({ ...i, quantity: i.quantity + 1 })}>
+                +
+              </button>
+            </div>
+          </div>
           {i.details && <p className="notes">{i.details}</p>}
           <div className="seg compact">
             {ITEM_STATUSES.map((st) => (

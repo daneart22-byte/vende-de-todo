@@ -3,6 +3,7 @@ import { useStore } from './store'
 import { categoriesOf, ITEM_STATUSES, uid, type Contact, type Item, type ItemStatus } from './data'
 import { itemsPdf } from './catalog'
 import { Icon, ItemTag, Sheet, Thumb, useIsDesktop } from './ui'
+import { unitsLabel } from './util'
 import { addDays, buildMessage, formatPhone, lempiras, normalizePhone, phoneProblem, todayISO, waLink } from './util'
 import { askPersistentStorage, canShareFiles, compressPhoto, copyPhoto, MAX_PHOTOS, shareFiles, slug, toFiles } from './photos'
 
@@ -163,7 +164,10 @@ export function WhatsAppSheet({
               {i.name}
               {i.category && <span className="pick-cat">{i.category}</span>}
             </span>
-            <span className="pick-meta">{lempiras(i.price)}</span>
+            <span className="pick-meta">
+              {lempiras(i.price)}
+              {i.status !== 'Vendido' && i.quantity > 1 && <span className="qty-note"> · {unitsLabel(i.quantity)}</span>}
+            </span>
             {i.status !== 'Disponible' && <ItemTag status={i.status} />}
           </label>
         ))}
@@ -535,6 +539,9 @@ export function ItemForm({ item, onClose, onSaved }: { item?: Item; onClose: () 
   const [status, setStatus] = useState<ItemStatus>(item?.status ?? 'Disponible')
   const [details, setDetails] = useState(item?.details ?? '')
   const [category, setCategory] = useState(item?.category ?? '')
+  const [qty, setQty] = useState(String(item ? item.quantity : 1))
+  const qtyNum = qty.trim() === '' ? NaN : Number(qty)
+  const qtyErr = !Number.isInteger(qtyNum) || qtyNum < 0 ? 'Escribí la cantidad con un número entero.' : null
   const cats = categoriesOf(s.items, true)
   const [photos, setPhotos] = useState<string[]>(item?.photos ?? [])
   const [loadingPhotos, setLoadingPhotos] = useState(0)
@@ -545,7 +552,7 @@ export function ItemForm({ item, onClose, onSaved }: { item?: Item; onClose: () 
 
   const save = async () => {
     setTried(true)
-    if (nameErr || priceErr || loadingPhotos) return
+    if (nameErr || priceErr || qtyErr || loadingPhotos) return
     const saved = await s.saveItem({
       id: item?.id ?? uid(),
       name: name.trim(),
@@ -553,6 +560,7 @@ export function ItemForm({ item, onClose, onSaved }: { item?: Item; onClose: () 
       status,
       details: details.trim(),
       category: category.trim(),
+      quantity: qtyNum,
       photos,
     })
     s.toast(item ? 'Artículo guardado' : 'Artículo agregado')
@@ -590,6 +598,39 @@ export function ItemForm({ item, onClose, onSaved }: { item?: Item; onClose: () 
           </div>
           {tried && priceErr && <span className="err">{priceErr}</span>}
         </label>
+        <div className="field">
+          <label className="field-label" htmlFor="item-qty">
+            Cantidad disponible
+          </label>
+          <div className="stepper">
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label="Una menos"
+              onClick={() => setQty(String(Math.max(0, (Number(qty) || 0) - 1)))}
+            >
+              −
+            </button>
+            <input
+              id="item-qty"
+              className="qty-input"
+              inputMode="numeric"
+              value={qty}
+              onChange={(e) => {
+                setQty(e.target.value.replace(/\D/g, ''))
+                if (status === 'Vendido' && Number(e.target.value) > 0) setStatus('Disponible')
+              }}
+            />
+            <button type="button" className="icon-btn" aria-label="Una más" onClick={() => {
+              setQty(String((Number(qty) || 0) + 1))
+              if (status === 'Vendido') setStatus('Disponible')
+            }}>
+              +
+            </button>
+          </div>
+          <span className="hint">Si tenés varios iguales, poné cuántos. Cada «Venta concretada» descuenta; al llegar a 0 queda Vendido.</span>
+          {tried && qtyErr && <span className="err">{qtyErr}</span>}
+        </div>
         <div className="field">
           <label className="field-label" htmlFor="item-cat">
             Categoría (opcional)
@@ -633,7 +674,17 @@ export function ItemForm({ item, onClose, onSaved }: { item?: Item; onClose: () 
           <legend className="field-label">Estado</legend>
           <div className="seg">
             {ITEM_STATUSES.map((st) => (
-              <button type="button" key={st} className={`seg-btn ${status === st ? 'on' : ''}`} aria-pressed={status === st} onClick={() => setStatus(st)}>
+              <button
+                type="button"
+                key={st}
+                className={`seg-btn ${status === st ? 'on' : ''}`}
+                aria-pressed={status === st}
+                onClick={() => {
+                  setStatus(st)
+                  if (st === 'Vendido') setQty('0')
+                  else if (qty === '0') setQty('1')
+                }}
+              >
                 {st}
               </button>
             ))}

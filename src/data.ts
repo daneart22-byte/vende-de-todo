@@ -44,6 +44,7 @@ export interface Item {
   name: string
   price: number | null // lempiras
   status: ItemStatus
+  quantity: number // unidades disponibles; 0 = vendido
   category: string // grupo libre, ej. «Médico» o «Laboratorio» ('' = sin categoría)
   details: string // descripción corta para el catálogo (marca, estado, medidas…)
   photos: string[] // fotos comprimidas (JPEG en data URL); la primera es la portada
@@ -60,6 +61,7 @@ export interface Offer {
   lastContactAt: string | null
   note: string
   followUpAt: string | null // fecha ISO opcional para volver a escribir
+  unitsSold?: number // unidades descontadas del stock al marcar «Venta concretada»
   createdAt: string
   updatedAt: string
 }
@@ -129,7 +131,7 @@ export async function loadAll(): Promise<Snapshot> {
 
 /** Los artículos guardados antes de las fotos no tienen `details` ni `photos`. */
 export function fillItem(i: Item): Item {
-  return { ...i, category: i.category ?? '', details: i.details ?? '', photos: Array.isArray(i.photos) ? i.photos : [] }
+  return { ...i, quantity: normQty(i.quantity, i.status), category: i.category ?? '', details: i.details ?? '', photos: Array.isArray(i.photos) ? i.photos : [] }
 }
 export function fillSettings(s: Partial<Settings> | undefined): Settings {
   return {
@@ -255,6 +257,7 @@ export function validateBackup(raw: unknown): Snapshot {
     name: it.name!,
     price: typeof it.price === 'number' ? it.price : null,
     status: it.status!,
+    quantity: normQty(it.quantity, it.status!),
     category: typeof it.category === 'string' ? it.category : '',
     details: typeof it.details === 'string' ? it.details : '',
     photos: Array.isArray(it.photos)
@@ -271,6 +274,7 @@ export function validateBackup(raw: unknown): Snapshot {
     lastContactAt: o.lastContactAt ?? null,
     note: o.note ?? '',
     followUpAt: o.followUpAt ?? null,
+    unitsSold: typeof o.unitsSold === 'number' && o.unitsSold > 0 ? Math.floor(o.unitsSold) : undefined,
     createdAt: o.createdAt ?? now,
     updatedAt: o.updatedAt ?? now,
   }))
@@ -313,4 +317,10 @@ export function categoriesOf(items: Item[], withSuggested = false): string[] {
   for (const c of [...(withSuggested ? SUGGESTED_CATEGORIES : []), ...items.map((i) => i.category.trim())])
     if (c && !set.has(c.toLowerCase())) set.set(c.toLowerCase(), c)
   return [...set.values()].sort((a, b) => a.localeCompare(b))
+}
+
+/** Artículos de antes de la cantidad: 1 si está a la venta, 0 si está vendido. */
+export function normQty(q: unknown, status: ItemStatus): number {
+  if (typeof q === 'number' && isFinite(q) && q >= 0) return Math.floor(q)
+  return status === 'Vendido' ? 0 : 1
 }

@@ -30,6 +30,8 @@ export function OfferCard({
   const item = s.itemById.get(offer.itemId)
   const contact = s.contactById.get(offer.contactId)
   const [confirmRemove, setConfirmRemove] = useState(false)
+  const [askUnits, setAskUnits] = useState(false)
+  const [units, setUnits] = useState(1)
   if (!item || !contact) return null
   const due = offer.followUpAt ? offer.followUpAt <= todayISO() : false
 
@@ -61,14 +63,65 @@ export function OfferCard({
             className={`answer st-${STATUS_KEY[st]} ${offer.status === st ? 'on' : ''}`}
             onClick={async () => {
               if (st === offer.status) return
+              // Si hay varias unidades, preguntar cuántas vendió antes de descontarlas.
+              if (st === 'Venta concretada' && item.quantity > 1) {
+                setUnits(1)
+                setAskUnits(true)
+                return
+              }
+              setAskUnits(false)
               await s.updateOffer(offer.id, { status: st })
-              s.toast(`${item.name}: ${st}`)
+              s.toast(
+                st === 'Venta concretada'
+                  ? `${item.name}: vendido${item.quantity <= 1 ? ', ya no quedan unidades' : ''}`
+                  : `${item.name}: ${st}`,
+              )
             }}
           >
             {st}
           </button>
         ))}
       </div>
+
+      {askUnits && (
+        <div className="units-ask" role="group" aria-label="Unidades vendidas">
+          <span>¿Cuántas unidades le vendiste? Tenés {item.quantity}.</span>
+          <div className="stepper">
+            <button type="button" className="icon-btn" aria-label="Una menos" onClick={() => setUnits(Math.max(1, units - 1))}>
+              −
+            </button>
+            <span className="stepper-n">{units}</span>
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label="Una más"
+              onClick={() => setUnits(Math.min(item.quantity, units + 1))}
+            >
+              +
+            </button>
+          </div>
+          <button
+            type="button"
+            className="btn primary small"
+            onClick={async () => {
+              setAskUnits(false)
+              await s.updateOffer(offer.id, { status: 'Venta concretada' }, units)
+              const left = item.quantity - units
+              s.toast(`${item.name}: ${left === 0 ? 'ya no quedan unidades' : `quedan ${left}`}`)
+            }}
+          >
+            Confirmar venta
+          </button>
+          <button type="button" className="link-btn" onClick={() => setAskUnits(false)}>
+            Cancelar
+          </button>
+        </div>
+      )}
+      {offer.status === 'Venta concretada' && !!offer.unitsSold && (
+        <p className="muted small sold-units">
+          Le vendiste {offer.unitsSold} unidad{offer.unitsSold === 1 ? '' : 'es'}. Si cambiás la respuesta, vuelven al stock.
+        </p>
+      )}
 
       <NoteField
         value={offer.note}

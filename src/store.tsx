@@ -13,11 +13,15 @@ interface Store extends Snapshot {
   offersByItem: Map<string, Offer[]>
   saveContact: (c: Omit<Contact, 'createdAt' | 'updatedAt' | 'lastContactAt'> & Partial<Contact>) => Promise<Contact>
   removeContact: (id: string) => Promise<void>
-  saveItem: (i: Omit<Item, 'createdAt' | 'updatedAt' | 'details' | 'photos' | 'category'> & Partial<Item>) => Promise<Item>
+  saveItem: (i: Omit<Item, 'createdAt' | 'updatedAt' | 'details' | 'photos' | 'category' | 'quantity'> & Partial<Item>) => Promise<Item>
   removeItem: (id: string) => Promise<void>
   ensureOffers: (contactId: string, itemIds: string[]) => Promise<void>
   removeOffer: (id: string) => Promise<void>
-  updateOffer: (id: string, patch: Partial<Pick<Offer, 'status' | 'note' | 'followUpAt' | 'lastContactAt'>>) => Promise<void>
+  updateOffer: (
+    id: string,
+    patch: Partial<Pick<Offer, 'status' | 'note' | 'followUpAt' | 'lastContactAt'>>,
+    units?: number,
+  ) => Promise<void>
   markContacted: (contactId: string, itemIds: string[], followUpAt: string | null) => Promise<void>
   saveSettings: (patch: Partial<Omit<db.Settings, 'id'>>) => Promise<void>
   replaceAll: (s: Snapshot) => Promise<void>
@@ -98,7 +102,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     async saveItem(i) {
       const now = new Date().toISOString()
       const prev = await db.getItem(i.id)
-      const full: Item = { details: '', photos: [], category: '', ...(prev && db.fillItem(prev)), ...i, createdAt: prev?.createdAt ?? now, updatedAt: now }
+      const merged: Item = { details: '', photos: [], category: '', quantity: 1, ...(prev && db.fillItem(prev)), ...i, createdAt: prev?.createdAt ?? now, updatedAt: now }
+      const full = withStock(merged, prev ? db.fillItem(prev) : undefined)
       await db.putItem(full)
       await reload()
       return full
@@ -132,7 +137,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       await db.deleteOffer(id)
       await reload()
     },
-    async updateOffer(id, patch) {
+    async updateOffer(id, patch, units) {
       const o = await db.getOffer(id) // siempre leer lo último guardado
       if (!o) return
       const next: Offer = { ...o, ...patch, updatedAt: new Date().toISOString() }
@@ -141,11 +146,25 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         // Supuestos: cuando la venta se cierra o no le interesa, ya no hace falta recordatorio.
         if (patch.status === 'Venta concretada' || patch.status === 'No le interesa') next.followUpAt = null
       }
-      await db.putOffer(next)
-      if (patch.status === 'Venta concretada') {
-        const item = await db.getItem(o.itemId)
-        if (item && item.status !== 'Vendido') await db.putItem({ ...item, status: 'Vendido', updatedAt: next.updatedAt })
+      // Stock: «Venta concretada» descuenta unidades; si se deshace, se devuelven.
+      const raw = await db.getItem(o.itemId)
+      const item = raw && db.fillItem(raw)
+      if (item && patch.status && patch.status !== o.status) {
+        let qty = item.quantity
+        if (patch.status === 'Venta concretada') {
+          const dec = Math.min(Math.max(1, Math.floor(units ?? 1)), qty)
+          qty -= dec
+          next.unitsSold = dec
+        } else if (o.status === 'Venta concretada') {
+          qty += o.unitsSold ?? (item.status === 'Vendido' ? 1 : 0) // ventas de antes de la cantidad: 1 unidad
+          next.unitsSold = undefined
+        }
+        if (qty !== item.quantity) {
+          const status = qty === 0 ? 'Vendido' : item.status === 'Vendido' ? 'Disponible' : item.status
+          await db.putItem({ ...item, quantity: qty, status, updatedAt: next.updatedAt })
+        }
       }
+      await db.putOffer(next)
       if (next.lastContactAt && next.lastContactAt !== o.lastContactAt) {
         const c = await db.getContact(o.contactId)
         if (c && (!c.lastContactAt || c.lastContactAt < next.lastContactAt))
@@ -181,4 +200,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>
+}
+
+/** Mantiene juntos la cantidad y el estado del artículo. */
+function withStock(i: Item, prev?: Item): Item {
+  let quantity = Math.max(0, Math.floor(Number.isFinite(i.quantity) ? i.quantity : 1))
+  let status = i.status
+  const wasSold = prev?.status === 'Vendido'
+  if (status === 'Vendido' && !wasSold) quantity = 0 // lo marcaron vendido a mano
+  else if (status !== 'Vendido' && quantity === 0) {
+    if (wasSold) quantity = 1 // lo volvieron a poner a la venta
+    else status = 'Vendido'
+  } else if (status === 'Vendido' && quantity > 0) status = 'Disponible' // le sumaron unidades
+  return { ...i, quantity, status }
 }

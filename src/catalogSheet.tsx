@@ -3,8 +3,8 @@ import { useStore } from './store'
 import { Icon, ItemTag, Sheet, Thumb } from './ui'
 import { lempiras, todayISO } from './util'
 import { catalogDateLabel, renderCatalog, pagesToPdf, PER_PAGE } from './catalog'
-import { CategoryPicker } from './sheets'
-import { canShareFiles, downloadFiles, shareFiles, slug, toFiles } from './photos'
+import { CategoryPicker, FileLinks } from './sheets'
+import { canShareFiles, shareFiles, slug, toFiles } from './photos'
 
 export function CatalogSheet({ onClose }: { onClose: () => void }) {
   const s = useStore()
@@ -15,7 +15,8 @@ export function CatalogSheet({ onClose }: { onClose: () => void }) {
   const [sel, setSel] = useState<string[]>(() => options.filter((i) => i.status === 'Disponible').map((i) => i.id))
   const [title, setTitle] = useState(s.settings.catalogTitle)
   const [footer, setFooter] = useState(s.settings.catalogFooter)
-  const [pages, setPages] = useState<string[] | null>(null)
+  const [pages, setPagesRaw] = useState<string[] | null>(null)
+  const [pdfUrl, setPdfUrl] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const share = canShareFiles()
 
@@ -24,6 +25,12 @@ export function CatalogSheet({ onClose }: { onClose: () => void }) {
   const pageCount = Math.ceil(chosen.length / PER_PAGE)
 
   const dateLabel = catalogDateLabel()
+  const pdfName = `${slug(title || 'catalogo')}-${todayISO()}.pdf`
+  const setPages = (p: string[] | null) => {
+    if (pdfUrl) URL.revokeObjectURL(pdfUrl)
+    setPdfUrl(p ? URL.createObjectURL(pagesToPdf(p, title)) : null)
+    setPagesRaw(p)
+  }
   const fileBase = `${slug(title || 'catalogo')}-${todayISO()}`
 
   const build = async () => {
@@ -40,13 +47,10 @@ export function CatalogSheet({ onClose }: { onClose: () => void }) {
     }
   }
 
-  const pdfFile = (p: string[]) => new File([pagesToPdf(p, title)], `${fileBase}.pdf`, { type: 'application/pdf' })
+  const pdfFile = (p: string[]) => new File([pagesToPdf(p, title)], pdfName, { type: 'application/pdf' })
   const imageFiles = (p: string[]) => toFiles(p, fileBase)
   const text = `${title.trim() || 'Catálogo'}${footer.trim() ? `\n${footer.trim()}` : ''}`
 
-  const after = (r: string) => {
-    if (r === 'downloaded') s.toast('Descargado. En WhatsApp Web, arrastralo al chat')
-  }
 
   return (
     <Sheet
@@ -58,20 +62,22 @@ export function CatalogSheet({ onClose }: { onClose: () => void }) {
             <button className="btn primary big" disabled={!chosen.length || busy} onClick={build}>
               <Icon name="book" /> {busy ? 'Armando catálogo…' : `Armar catálogo (${chosen.length} artículo${chosen.length === 1 ? '' : 's'})`}
             </button>
+          ) : !share ? (
+            <FileLinks files={pdfUrl ? [{ name: pdfName, url: pdfUrl, pdf: true }] : []} />
           ) : (
             <>
               <div className="row-btns">
-                <button className="btn wa" onClick={async () => after(await shareFiles(imageFiles(pages), text))}>
-                  <Icon name={share ? 'share' : 'save'} /> {share ? 'Enviar como fotos' : 'Descargar fotos'}
+                <button className="btn wa" onClick={async () => await shareFiles(imageFiles(pages), text)}>
+                  <Icon name="share" /> Enviar como fotos
                 </button>
-                <button className="btn ghost" onClick={async () => after(await shareFiles([pdfFile(pages)], text))}>
-                  <Icon name={share ? 'share' : 'save'} /> {share ? 'Enviar como PDF' : 'Descargar PDF'}
+                <button className="btn ghost" onClick={async () => await shareFiles([pdfFile(pages)], text)}>
+                  <Icon name="share" /> Enviar como PDF
                 </button>
               </div>
-              {share && (
-                <button className="link-btn" onClick={() => downloadFiles([pdfFile(pages)])}>
+              {pdfUrl && (
+                <a className="link-btn" href={pdfUrl} download={pdfName}>
                   <Icon name="save" size={16} /> Guardar el PDF en el teléfono
-                </button>
+                </a>
               )}
             </>
           )}
@@ -84,13 +90,22 @@ export function CatalogSheet({ onClose }: { onClose: () => void }) {
             {pages.length === 1 ? 'Así queda tu catálogo.' : `Así queda tu catálogo, en ${pages.length} páginas.`}{' '}
             {share
               ? 'Al tocar Enviar, elegí WhatsApp y el chat o el estado.'
-              : 'Descargalo y arrastralo al chat de WhatsApp Web.'}
+              : 'Tocá «Guardar» abajo: queda en Descargas. En el chat de WhatsApp tocá + (o el clip) → Documento y elegilo, o arrastralo al chat.'}
           </p>
           <div className="catalog-preview">
             {pages.map((p, n) => (
               <img key={n} src={p} alt={`Página ${n + 1} del catálogo`} />
             ))}
           </div>
+          {!share && (
+            <div className="attach-group">
+              <span className="attach-label">¿Lo preferís como fotos? Tocá cada página para guardarla</span>
+              <FileLinks
+                photos
+                files={pages.map((url, n) => ({ name: `${slug(title || 'catalogo')}-${n + 1}.jpg`, url }))}
+              />
+            </div>
+          )}
           <button className="link-btn" onClick={() => setPages(null)}>
             <Icon name="edit" size={16} /> Cambiar artículos o textos
           </button>

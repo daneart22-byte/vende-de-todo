@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react'
-import { categoriesOf, ITEM_STATUSES, STATUS_KEY, type Contact, type Item, type ItemStatus, type Offer } from './data'
+import { categoriesOf, ITEM_STATUSES, OFFER_STATUSES, STATUS_KEY, type OfferStatus, type Contact, type Item, type ItemStatus, type Offer } from './data'
 import { useStore } from './store'
 import { OfferCard } from './offer'
 import { AttachBox, PickSheet } from './sheets'
@@ -50,6 +50,9 @@ export function FollowUps() {
 
   const searching = q.trim().length > 0
   const results = searching ? s.offers.filter(match) : []
+  const dueCount = groups.overdue.length + groups.today.length
+  const [tab, setTab] = useState<'recordatorios' | 'todos'>(() => (dueCount > 0 ? 'recordatorios' : 'todos'))
+  const [statusFilter, setStatusFilter] = useState<OfferStatus | null>(null)
 
   return (
     <section className="view">
@@ -69,61 +72,246 @@ export function FollowUps() {
         </Empty>
       ) : (
         <>
-          <Group title="Vencidos" tone="overdue" list={groups.overdue} nav={nav} />
-          <Group title="Hoy" tone="today" list={groups.today} nav={nav} />
-          {groups.overdue.length + groups.today.length === 0 && (
-            <p className="all-clear">No tenés a nadie pendiente para hoy.</p>
+          <StatusSummary
+            active={statusFilter}
+            onPick={(st) => {
+              setStatusFilter(st === statusFilter ? null : st)
+              setTab('todos')
+            }}
+          />
+          <div className="seg tabs-seg" role="tablist">
+            <button role="tab" aria-selected={tab === 'recordatorios'} className={`seg-btn ${tab === 'recordatorios' ? 'on' : ''}`} onClick={() => setTab('recordatorios')}>
+              Recordatorios{dueCount > 0 && <span className="badge inline">{dueCount}</span>}
+            </button>
+            <button role="tab" aria-selected={tab === 'todos'} className={`seg-btn ${tab === 'todos' ? 'on' : ''}`} onClick={() => setTab('todos')}>
+              Todos los contactados
+            </button>
+          </div>
+          {tab === 'recordatorios' ? (
+            <>
+              <Group title="Vencidos" tone="overdue" list={groups.overdue} nav={nav} />
+              <Group title="Hoy" tone="today" list={groups.today} nav={nav} />
+              {dueCount === 0 && <p className="all-clear">No tenés a nadie pendiente para hoy.</p>}
+              <Group title="Próximos 7 días" list={groups.soon} nav={nav} quiet />
+              {groups.soon.length + dueCount === 0 && (
+                <p className="muted small">
+                  Los que no tienen recordatorio están en «Todos los contactados».
+                </p>
+              )}
+            </>
+          ) : (
+            <AllContacted statusFilter={statusFilter} setStatusFilter={setStatusFilter} />
           )}
-          <Group title="Próximos 7 días" list={groups.soon} nav={nav} quiet />
         </>
       )}
     </section>
   )
 }
 
+/** Cuántos artículos ofrecidos hay en cada estado. Tocar uno filtra la lista. */
+function StatusSummary({ active, onPick }: { active: OfferStatus | null; onPick: (st: OfferStatus) => void }) {
+  const s = useStore()
+  const contacted = new Set(s.offers.map((o) => o.contactId)).size
+  return (
+    <div className="summary">
+      <p className="summary-lead">
+        <strong>{contacted}</strong> contacto{contacted === 1 ? '' : 's'} con <strong>{s.offers.length}</strong> artículo
+        {s.offers.length === 1 ? '' : 's'} ofrecido{s.offers.length === 1 ? '' : 's'}
+      </p>
+      <div className="summary-grid">
+        {OFFER_STATUSES.map((st) => {
+          const n = s.offers.filter((o) => o.status === st).length
+          return (
+            <button
+              key={st}
+              className={`stat st-${STATUS_KEY[st]} ${active === st ? 'on' : ''} ${n ? '' : 'zero'}`}
+              aria-pressed={active === st}
+              onClick={() => onPick(st)}
+            >
+              <span className="stat-n">{n}</span>
+              <span className="stat-label">{st}</span>
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+/** Panel: cada contacto con los equipos que se le ofrecieron, su estado y el próximo recordatorio. */
+function AllContacted({
+  statusFilter,
+  setStatusFilter,
+}: {
+  statusFilter: OfferStatus | null
+  setStatusFilter: (st: OfferStatus | null) => void
+}) {
+  const s = useStore()
+  const nav = useNav()
+  const [itemFilter, setItemFilter] = useState('')
+  const today = todayISO()
+  const offeredItems = s.items.filter((i) => s.offersByItem.has(i.id)).sort((a, b) => a.name.localeCompare(b.name))
+
+  const rows = s.contacts
+    .map((c) => {
+      const offers = (s.offersByContact.get(c.id) ?? [])
+        .filter((o) => s.itemById.has(o.itemId))
+        .sort((a, b) => OFFER_STATUSES.indexOf(b.status) - OFFER_STATUSES.indexOf(a.status))
+      const next = offers
+        .map((o) => o.followUpAt)
+        .filter((d): d is string => !!d)
+        .sort()[0]
+      return { c, offers, next }
+    })
+    .filter(({ offers }) => offers.length > 0)
+    .filter(({ offers }) => !statusFilter || offers.some((o) => o.status === statusFilter))
+    .filter(({ offers }) => !itemFilter || offers.some((o) => o.itemId === itemFilter))
+    // Primero los que tienen recordatorio más cercano; después los más recientes.
+    .sort((a, b) => (a.next ?? '9999').localeCompare(b.next ?? '9999') || b.c.updatedAt.localeCompare(a.c.updatedAt))
+
+  return (
+    <div className="all-contacted">
+      <div className="filters">
+        {statusFilter && (
+          <button className="chip on" onClick={() => setStatusFilter(null)}>
+            {statusFilter} <Icon name="close" size={14} />
+          </button>
+        )}
+        <label className="select">
+          <span className="sr">Filtrar por artículo</span>
+          <select value={itemFilter} onChange={(e) => setItemFilter(e.target.value)}>
+            <option value="">Todos los artículos</option>
+            {offeredItems.map((i) => (
+              <option key={i.id} value={i.id}>
+                {i.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <span className="muted small">
+          {rows.length} contacto{rows.length === 1 ? '' : 's'}
+        </span>
+      </div>
+
+      {rows.length === 0 ? (
+        <Empty title="Nadie coincide con el filtro" />
+      ) : (
+        <ul className="board">
+          {rows.map(({ c, offers, next }) => (
+            <li key={c.id} className="board-row">
+              <div className="board-main">
+                <button className="fu-contact" onClick={() => nav.go(`#/contactos/${c.id}`)}>
+                  {c.name}
+                </button>
+                <span className="board-sub">
+                  {[c.contactPerson, c.city].filter(Boolean).join(', ') || formatPhone(c.phone)}
+                  {' · '}
+                  {c.lastContactAt ? `Último contacto ${shortDate(c.lastContactAt)}` : 'Sin contactar todavía'}
+                </span>
+                <div className="board-items">
+                  {offers.map((o) => {
+                    const item = s.itemById.get(o.itemId)!
+                    const dim = (statusFilter && o.status !== statusFilter) || (itemFilter && o.itemId !== itemFilter)
+                    return (
+                      <button
+                        key={o.id}
+                        className={`board-item st-${STATUS_KEY[o.status]} ${dim ? 'dim' : ''}`}
+                        onClick={() => nav.go(`#/contactos/${c.id}`)}
+                        title={o.note || undefined}
+                      >
+                        <Thumb src={item.photos[0]} size={30} />
+                        <span className="bi-text">
+                          <span className="bi-name">{item.name}</span>
+                          <span className="bi-status">{o.status}</span>
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+                <span className={`when ${next && next < today ? 'late' : ''}`}>
+                  <Icon name="bell" size={14} /> {next ? `Volver a escribir: ${relDay(next)}` : 'Sin recordatorio'}
+                </span>
+              </div>
+              <button className="btn wa round" onClick={() => nav.whatsapp(c.id)} aria-label={`Abrir WhatsApp con ${c.name}`}>
+                <Icon name="whatsapp" size={24} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+/** Agrupa los seguimientos por contacto: cada contacto sale una vez, con sus artículos abajo. */
+function byContact(list: Offer[]): Offer[][] {
+  const map = new Map<string, Offer[]>()
+  for (const o of list) {
+    if (!map.has(o.contactId)) map.set(o.contactId, [])
+    map.get(o.contactId)!.push(o)
+  }
+  return [...map.values()]
+}
+
 function Group({ title, list, nav, tone, quiet }: { title: string; list: Offer[]; nav: Nav; tone?: string; quiet?: boolean }) {
   if (!list.length && (quiet || tone)) return null
+  const groups = byContact(list)
   return (
     <div className={`group ${tone ?? ''}`}>
       <h2 className="group-title">
-        {title} <span className="count">{list.length}</span>
+        {title}{' '}
+        <span className="count">
+          {groups.length} contacto{groups.length === 1 ? '' : 's'}
+        </span>
       </h2>
       <ul className="fu-list">
-        {list.map((o) => (
-          <FollowUpRow key={o.id} offer={o} nav={nav} />
+        {groups.map((g) => (
+          <FollowUpRow key={g[0].contactId} offers={g} nav={nav} />
         ))}
       </ul>
     </div>
   )
 }
 
-function FollowUpRow({ offer, nav }: { offer: Offer; nav: Nav }) {
+function FollowUpRow({ offers, nav }: { offers: Offer[]; nav: Nav }) {
   const s = useStore()
-  const c = s.contactById.get(offer.contactId)
-  const i = s.itemById.get(offer.itemId)
-  if (!c || !i) return null
+  const c = s.contactById.get(offers[0].contactId)
+  if (!c) return null
   const today = todayISO()
-  const overdue = offer.followUpAt && offer.followUpAt < today
+  const rows = offers.filter((o) => s.itemById.has(o.itemId))
+  const top = [...rows].sort((a, b) => OFFER_STATUSES.indexOf(b.status) - OFFER_STATUSES.indexOf(a.status))[0]
   return (
-    <li className={`fu-row st-${STATUS_KEY[offer.status]}`}>
+    <li className={`fu-row ${top ? `st-${STATUS_KEY[top.status]}` : ''}`}>
       <div className="fu-main">
         <button className="fu-contact" onClick={() => nav.go(`#/contactos/${c.id}`)}>
           {c.name}
         </button>
-        <button className="fu-item" onClick={() => nav.go(`#/articulos/${i.id}`)}>
-          {i.name}
-        </button>
-        {offer.note && <p className="fu-note">{offer.note}</p>}
-        <div className="fu-meta">
-          <StatusTag status={offer.status} />
-          {offer.followUpAt && (
-            <span className={`when ${overdue ? 'late' : ''}`}>
-              <Icon name="bell" size={14} /> {relDay(offer.followUpAt)}
-            </span>
-          )}
-        </div>
+        <ul className="fu-items">
+          {rows.map((o) => {
+            const i = s.itemById.get(o.itemId)!
+            const overdue = o.followUpAt && o.followUpAt < today
+            return (
+              <li key={o.id} className={`fu-line st-${STATUS_KEY[o.status]}`}>
+                <button className="fu-item" onClick={() => nav.go(`#/articulos/${i.id}`)}>
+                  {i.name}
+                </button>
+                <StatusTag status={o.status} />
+                {o.followUpAt && (
+                  <span className={`when ${overdue ? 'late' : ''}`}>
+                    <Icon name="bell" size={14} /> {relDay(o.followUpAt)}
+                  </span>
+                )}
+                {o.note && <p className="fu-note">{o.note}</p>}
+              </li>
+            )
+          })}
+        </ul>
       </div>
-      <button className="btn wa round" onClick={() => nav.whatsapp(c.id, [i.id])} aria-label={`Abrir WhatsApp con ${c.name}`}>
+      <button
+        className="btn wa round"
+        onClick={() => nav.whatsapp(c.id, rows.map((o) => o.itemId))}
+        aria-label={`Abrir WhatsApp con ${c.name}`}
+      >
         <Icon name="whatsapp" size={24} />
       </button>
     </li>

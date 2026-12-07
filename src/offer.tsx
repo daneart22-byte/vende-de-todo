@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { OFFER_STATUSES, STATUS_KEY, type Offer } from './data'
 import { useStore } from './store'
 import { Icon, ItemTag, NoteField, StatusTag } from './ui'
+import { calendarLink } from './reminders'
 import { addDays, lempiras, relDay, shortDate, todayISO } from './util'
 
 const QUICK = [
@@ -109,6 +110,17 @@ export function OfferCard({
             <button className="chip" onClick={() => s.updateOffer(offer.id, { followUpAt: null })}>
               Quitar
             </button>
+          )}
+          {offer.followUpAt && (
+            <a
+              className="chip cal-chip"
+              href={calendarLink(offer.followUpAt, contact, [item])}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Crea un evento a las 9:00 de ese día con aviso de Google Calendar"
+            >
+              <Icon name="clock" size={14} /> Agregar a Google Calendar
+            </a>
           )}
         </div>
       </div>

@@ -545,3 +545,13 @@ a { color: inherit; }
 .fu-items { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; width: 100%; }
 .fu-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding-left: 10px; border-left: 3px solid var(--c); }
 .fu-line .fu-note { flex-basis: 100%; margin: 0; }
+
+/* Avisos */
+.reminders-box {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 18px; padding: 12px 14px;
+  border-radius: 12px; background: #e0ece5; color: var(--pine); font-size: 0.92rem;
+}
+.reminders-box > span { flex: 1 1 220px; }
+.reminders-box.denied, .reminders-box.on-no-sync { background: var(--amber-bg); color: #5c3600; }
+.reminders-box.on { background: transparent; padding: 0 2px; color: var(--muted); }
+.cal-chip { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }

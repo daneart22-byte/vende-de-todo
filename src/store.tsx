@@ -13,7 +13,7 @@ interface Store extends Snapshot {
   offersByItem: Map<string, Offer[]>
   saveContact: (c: Omit<Contact, 'createdAt' | 'updatedAt' | 'lastContactAt'> & Partial<Contact>) => Promise<Contact>
   removeContact: (id: string) => Promise<void>
-  saveItem: (i: Omit<Item, 'createdAt' | 'updatedAt' | 'details' | 'photos'> & Partial<Item>) => Promise<Item>
+  saveItem: (i: Omit<Item, 'createdAt' | 'updatedAt' | 'details' | 'photos' | 'category'> & Partial<Item>) => Promise<Item>
   removeItem: (id: string) => Promise<void>
   ensureOffers: (contactId: string, itemIds: string[]) => Promise<void>
   removeOffer: (id: string) => Promise<void>
@@ -98,7 +98,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     async saveItem(i) {
       const now = new Date().toISOString()
       const prev = await db.getItem(i.id)
-      const full: Item = { details: '', photos: [], ...(prev && db.fillItem(prev)), ...i, createdAt: prev?.createdAt ?? now, updatedAt: now }
+      const full: Item = { details: '', photos: [], category: '', ...(prev && db.fillItem(prev)), ...i, createdAt: prev?.createdAt ?? now, updatedAt: now }
       await db.putItem(full)
       await reload()
       return full

@@ -44,6 +44,7 @@ export interface Item {
   name: string
   price: number | null // lempiras
   status: ItemStatus
+  category: string // grupo libre, ej. «Médico» o «Laboratorio» ('' = sin categoría)
   details: string // descripción corta para el catálogo (marca, estado, medidas…)
   photos: string[] // fotos comprimidas (JPEG en data URL); la primera es la portada
   createdAt: string
@@ -71,10 +72,13 @@ export interface Settings {
 }
 
 export const DEFAULT_CATALOG_TITLE = 'Equipos a la venta'
-export const DEFAULT_CATALOG_FOOTER = 'Dr. Dannee Escoto · Consultas por WhatsApp'
+export const DEFAULT_CATALOG_FOOTER = ''
+/** Pie que traía la primera versión por error; se borra al cargar. */
+const OLD_FOOTER = 'Dr. Dannee Escoto · Consultas por WhatsApp'
+export const SUGGESTED_CATEGORIES = ['Médico', 'Laboratorio']
 
 export const DEFAULT_TEMPLATE =
-  'Hola, soy el Dr. Dannee Escoto. Tengo a la venta {articulos}. ¿Le interesa que le envíe fotos, precio y detalles?'
+  'Hola, buen día. Tengo a la venta {articulos}. ¿Le interesa que le envíe fotos, precio y detalles?'
 
 interface Schema extends DBSchema {
   contacts: { key: string; value: Contact }
@@ -125,14 +129,15 @@ export async function loadAll(): Promise<Snapshot> {
 
 /** Los artículos guardados antes de las fotos no tienen `details` ni `photos`. */
 export function fillItem(i: Item): Item {
-  return { ...i, details: i.details ?? '', photos: Array.isArray(i.photos) ? i.photos : [] }
+  return { ...i, category: i.category ?? '', details: i.details ?? '', photos: Array.isArray(i.photos) ? i.photos : [] }
 }
 export function fillSettings(s: Partial<Settings> | undefined): Settings {
   return {
     id: 'settings',
     template: typeof s?.template === 'string' ? s.template : DEFAULT_TEMPLATE,
     catalogTitle: typeof s?.catalogTitle === 'string' ? s.catalogTitle : DEFAULT_CATALOG_TITLE,
-    catalogFooter: typeof s?.catalogFooter === 'string' ? s.catalogFooter : DEFAULT_CATALOG_FOOTER,
+    catalogFooter:
+      typeof s?.catalogFooter === 'string' && s.catalogFooter !== OLD_FOOTER ? s.catalogFooter : DEFAULT_CATALOG_FOOTER,
   }
 }
 
@@ -250,6 +255,7 @@ export function validateBackup(raw: unknown): Snapshot {
     name: it.name!,
     price: typeof it.price === 'number' ? it.price : null,
     status: it.status!,
+    category: typeof it.category === 'string' ? it.category : '',
     details: typeof it.details === 'string' ? it.details : '',
     photos: Array.isArray(it.photos)
       ? it.photos.filter((p): p is string => typeof p === 'string' && p.startsWith('data:image/'))
@@ -299,4 +305,12 @@ export async function getItem(id: string) {
 }
 export async function getOffersByContact(contactId: string) {
   return (await db()).getAllFromIndex('offers', 'byContact', contactId)
+}
+
+/** Categorías en uso, más las sugeridas, sin repetir y en orden alfabético. */
+export function categoriesOf(items: Item[], withSuggested = false): string[] {
+  const set = new Map<string, string>()
+  for (const c of [...(withSuggested ? SUGGESTED_CATEGORIES : []), ...items.map((i) => i.category.trim())])
+    if (c && !set.has(c.toLowerCase())) set.set(c.toLowerCase(), c)
+  return [...set.values()].sort((a, b) => a.localeCompare(b))
 }

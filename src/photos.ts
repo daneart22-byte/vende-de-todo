@@ -71,8 +71,13 @@ export function toFiles(photos: string[], baseName: string): File[] {
   })
 }
 
-/** ¿Este navegador puede mandar archivos a otras apps (WhatsApp) con el menú Compartir? */
+/**
+ * ¿Conviene mandar archivos con el menú Compartir? Solo en celulares y tablets:
+ * en la computadora (Windows) el menú existe, pero WhatsApp no siempre recibe las fotos,
+ * así que ahí se descargan para adjuntarlas en WhatsApp Web.
+ */
 export function canShareFiles(): boolean {
+  if (!window.matchMedia?.('(pointer: coarse)').matches) return false
   try {
     const probe = new File([new Uint8Array([0xff, 0xd8, 0xff])], 'x.jpg', { type: 'image/jpeg' })
     return !!navigator.canShare?.({ files: [probe] })
@@ -88,7 +93,7 @@ export type ShareResult = 'shared' | 'cancelled' | 'downloaded'
  * Si el navegador no puede compartir archivos (algunas computadoras), las descarga.
  */
 export async function shareFiles(files: File[], text: string): Promise<ShareResult> {
-  if (files.length && navigator.canShare?.({ files })) {
+  if (files.length && canShareFiles() && navigator.canShare?.({ files })) {
     try {
       await navigator.share({ files, text })
       return 'shared'

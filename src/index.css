@@ -464,3 +464,17 @@ a { color: inherit; }
 .catalog-preview img { width: 100%; border-radius: 10px; border: 1px solid var(--line); box-shadow: 0 2px 8px rgba(22, 48, 43, 0.12); }
 @media (min-width: 900px) { .catalog-preview { grid-template-columns: 1fr 1fr; } }
 .detail-head .notes { margin: 0 0 12px; }
+.pick-cat {
+  display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; vertical-align: 2px;
+  background: #e3ebe6; color: var(--pine-3); font-size: 0.74rem; font-weight: 600; font-family: var(--body);
+}
+.cat-chips { align-items: center; margin-bottom: 4px; }
+.cat-chips .hint { margin-right: 2px; }
+.attach { display: grid; gap: 10px; margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: #eef3f0; }
+.attach-title { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 650; color: var(--pine); }
+.attach .hint { margin: 0; }
+.steps { margin: 0; padding-left: 20px; display: grid; gap: 4px; font-size: 0.88rem; color: var(--text); }
+.steps.on li:nth-child(-n+2) { color: var(--muted); }
+.copy-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.copy-row .chip { display: inline-flex; align-items: center; gap: 6px; }
+.copy-row .thumb { border-radius: 6px; }

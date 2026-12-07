@@ -1,6 +1,6 @@
 /* Catálogo: dibuja páginas (imágenes 1080×1350, buen tamaño para WhatsApp) y arma un PDF con ellas. */
 import type { Item } from './data'
-import { lempiras } from './util'
+import { lempiras, shortDate, todayISO } from './util'
 
 export const PER_PAGE = 4
 const W = 1080
@@ -266,4 +266,14 @@ export function pagesToPdf(pages: string[], title: string): Blob {
   push(x)
   push(`trailer\n<< /Size ${size} /Root 1 0 R /Info ${infoId} 0 R >>\nstartxref\n${xref}\n%%EOF\n`)
   return new Blob(chunks as BlobPart[], { type: 'application/pdf' })
+}
+
+export function catalogDateLabel(): string {
+  return `${shortDate(todayISO())} ${todayISO().slice(0, 4)}`
+}
+
+/** PDF solo con los artículos elegidos (para mandar a un cliente sin el catálogo completo). */
+export async function itemsPdf(items: Item[], opt: Omit<CatalogOptions, 'dateLabel'>, fileName: string): Promise<File> {
+  const pages = await renderCatalog(items, { ...opt, dateLabel: catalogDateLabel() })
+  return new File([pagesToPdf(pages, opt.title)], fileName, { type: 'application/pdf' })
 }

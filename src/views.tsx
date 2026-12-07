@@ -1,9 +1,10 @@
-import { createContext, useContext, useMemo, useState } from 'react'
+import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import { ITEM_STATUSES, STATUS_KEY, type Contact, type Item, type ItemStatus, type Offer } from './data'
 import { useStore } from './store'
 import { OfferCard } from './offer'
-import { PickSheet } from './sheets'
-import { Empty, Icon, ItemTag, SearchBox, StatusTag } from './ui'
+import { PickSheet, SharePhotosButton } from './sheets'
+import { Empty, Icon, ItemTag, SearchBox, StatusTag, Thumb } from './ui'
+import { canShareFiles } from './photos'
 import { formatPhone, lempiras, norm, relDay, shortDate, todayISO, addDays } from './util'
 
 export interface Nav {
@@ -11,6 +12,7 @@ export interface Nav {
   whatsapp: (contactId: string, preselect?: string[]) => void
   editContact: (c?: Contact) => void
   editItem: (i?: Item) => void
+  catalog: () => void
 }
 export const NavCtx = createContext<Nav | null>(null)
 const useNav = () => useContext(NavCtx)!
@@ -307,6 +309,7 @@ export function ContactDetail({ id, showBack }: { id: string; showBack: boolean 
           action="Agregar"
           render={(i) => (
             <>
+              <Thumb src={i.photos[0]} size={44} />
               <span className="pick-name">{i.name}</span>
               <span className="pick-meta">{lempiras(i.price)}</span>
             </>
@@ -336,7 +339,14 @@ export function ItemList({ selectedId }: { selectedId?: string }) {
   return (
     <section className="view list-view">
       <header className="view-head">
-        <h1>Artículos</h1>
+        <div className="title-row">
+          <h1>Artículos</h1>
+          {s.items.length > 0 && (
+            <button className="btn ghost small" onClick={() => nav.catalog()}>
+              <Icon name="book" size={18} /> Catálogo
+            </button>
+          )}
+        </div>
         <SearchBox value={q} onChange={setQ} placeholder="Buscar artículo" />
         <div className="chips" role="radiogroup" aria-label="Filtrar por estado">
           {(['Todos', ...ITEM_STATUSES] as const).map((f) => (
@@ -348,7 +358,7 @@ export function ItemList({ selectedId }: { selectedId?: string }) {
       </header>
       {s.items.length === 0 ? (
         <Empty title="Cargá lo que tenés a la venta">
-          <p>Nombre, precio en lempiras y estado. Después lo ofrecés a cada interesado.</p>
+          <p>Nombre, fotos, precio en lempiras y estado. Después lo ofrecés a cada interesado o armás un catálogo para mandar.</p>
           <button className="btn primary" onClick={() => nav.editItem()}>
             <Icon name="plus" /> Agregar artículo
           </button>
@@ -361,7 +371,8 @@ export function ItemList({ selectedId }: { selectedId?: string }) {
             const offers = s.offersByItem.get(i.id) ?? []
             const hot = offers.filter((o) => o.status === 'Quiere comprar').length
             return (
-              <li key={i.id} className={`card ${selectedId === i.id ? 'selected' : ''}`}>
+              <li key={i.id} className={`card with-thumb ${selectedId === i.id ? 'selected' : ''}`}>
+                <Thumb src={i.photos[0]} size={64} alt="" />
                 <button className="card-main" onClick={() => nav.go(`#/articulos/${i.id}`)}>
                   <span className="card-title">{i.name}</span>
                   <span className="card-sub price">{lempiras(i.price)}</span>
@@ -385,6 +396,10 @@ export function ItemDetail({ id, showBack }: { id: string; showBack: boolean }) 
   const s = useStore()
   const nav = useNav()
   const i = s.itemById.get(id)
+  // En el celular, que la ficha empiece arriba (con la foto) y no donde quedó la lista.
+  useEffect(() => {
+    if (showBack) window.scrollTo(0, 0)
+  }, [id, showBack])
   const [picking, setPicking] = useState(false)
   const [confirmDel, setConfirmDel] = useState(false)
   if (!i) return <Empty title="Este artículo ya no existe" />
@@ -398,10 +413,12 @@ export function ItemDetail({ id, showBack }: { id: string; showBack: boolean }) 
           <Icon name="back" /> Artículos
         </button>
       )}
+      <Gallery key={i.id} photos={i.photos} name={i.name} onAdd={() => nav.editItem(i)} />
       <header className="detail-head">
         <div>
           <h1>{i.name}</h1>
           <p className="big-price">{lempiras(i.price)}</p>
+          {i.details && <p className="notes">{i.details}</p>}
           <div className="seg compact">
             {ITEM_STATUSES.map((st) => (
               <button
@@ -421,6 +438,17 @@ export function ItemDetail({ id, showBack }: { id: string; showBack: boolean }) 
           </button>
         </div>
       </header>
+
+      {i.photos.length > 0 && (
+        <div className="share-bar">
+          <SharePhotosButton items={[i]} className="btn wa" />
+          <p className="hint">
+            {canShareFiles()
+              ? 'Abre el menú Compartir: elegí WhatsApp y el chat. Van las fotos con el nombre y el precio.'
+              : 'En la computadora: descargalas o copiá la portada y pegala en el chat de WhatsApp Web. El nombre y el precio quedan copiados.'}
+          </p>
+        </div>
+      )}
 
       <div className="section-head">
         <h2>Interesados</h2>
@@ -488,5 +516,42 @@ export function ItemDetail({ id, showBack }: { id: string; showBack: boolean }) 
         />
       )}
     </section>
+  )
+}
+
+function Gallery({ photos, name, onAdd }: { photos: string[]; name: string; onAdd: () => void }) {
+  const [cur, setCur] = useState(0)
+  const [zoom, setZoom] = useState(false)
+  if (!photos.length)
+    return (
+      <button className="gallery-empty" onClick={onAdd}>
+        <Icon name="camera" size={26} />
+        <span>Agregá fotos para mandarlas a los interesados y que salgan en el catálogo</span>
+      </button>
+    )
+  const n = Math.min(cur, photos.length - 1)
+  return (
+    <div className="gallery">
+      <button className="gallery-main" onClick={() => setZoom(true)} aria-label="Ver foto en grande">
+        <img src={photos[n]} alt={`${name}, foto ${n + 1}`} />
+      </button>
+      {photos.length > 1 && (
+        <div className="gallery-strip">
+          {photos.map((p, k) => (
+            <button key={k} className={k === n ? 'on' : ''} onClick={() => setCur(k)} aria-label={`Foto ${k + 1}`}>
+              <img src={p} alt="" />
+            </button>
+          ))}
+        </div>
+      )}
+      {zoom && (
+        <div className="zoom" role="dialog" aria-label={name} onClick={() => setZoom(false)}>
+          <img src={photos[n]} alt={`${name}, foto ${n + 1}`} />
+          <button className="icon-btn on-dark" aria-label="Cerrar">
+            <Icon name="close" />
+          </button>
+        </div>
+      )}
+    </div>
   )
 }

@@ -21,6 +21,11 @@ const P = {
   phone: 'M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2Z',
   pin: 'M12 21s-7-6.2-7-11.5a7 7 0 1 1 14 0C19 14.8 12 21 12 21Zm0-9a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z',
   clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm0 4v5l3 2',
+  camera: 'M4 8h3l2-3h6l2 3h3v11H4V8Zm8 3a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z',
+  image: 'M4 5h16v14H4V5Zm0 11 4.5-4.5 4 4 2.5-2.5L20 18M15.5 9.5a1 1 0 1 0 0 .1',
+  share: 'M12 15V4m0 0L8 8m4-4 4 4M6 12H5v8h14v-8h-1',
+  book: 'M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3V4Zm0 13a3 3 0 0 1 3-3h11',
+  copy: 'M9 9h11v11H9V9ZM5 15H4V4h11v1',
 }
 export type IconName = keyof typeof P
 
@@ -82,6 +87,15 @@ export function Sheet({
 
 export function StatusTag({ status }: { status: OfferStatus }) {
   return <span className={`tag st-${STATUS_KEY[status]}`}>{status}</span>
+}
+
+/** Miniatura del artículo (o un ícono si no tiene foto). */
+export function Thumb({ src, size = 56, alt = '' }: { src?: string; size?: number; alt?: string }) {
+  return (
+    <span className="thumb" style={{ width: size, height: size }}>
+      {src ? <img src={src} alt={alt} loading="lazy" decoding="async" /> : <Icon name="box" size={Math.round(size * 0.42)} />}
+    </span>
+  )
 }
 
 export function ItemTag({ status }: { status: ItemStatus }) {

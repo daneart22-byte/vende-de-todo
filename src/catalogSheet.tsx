@@ -1,0 +1,152 @@
+import { useMemo, useState } from 'react'
+import { useStore } from './store'
+import { Icon, ItemTag, Sheet, Thumb } from './ui'
+import { lempiras, shortDate, todayISO } from './util'
+import { renderCatalog, pagesToPdf, PER_PAGE } from './catalog'
+import { canShareFiles, downloadFiles, shareFiles, slug, toFiles } from './photos'
+
+export function CatalogSheet({ onClose }: { onClose: () => void }) {
+  const s = useStore()
+  const options = useMemo(
+    () => s.items.filter((i) => i.status !== 'Vendido').sort((a, b) => a.name.localeCompare(b.name)),
+    [s.items],
+  )
+  const [sel, setSel] = useState<string[]>(() => options.filter((i) => i.status === 'Disponible').map((i) => i.id))
+  const [title, setTitle] = useState(s.settings.catalogTitle)
+  const [footer, setFooter] = useState(s.settings.catalogFooter)
+  const [pages, setPages] = useState<string[] | null>(null)
+  const [busy, setBusy] = useState(false)
+  const share = canShareFiles()
+
+  const chosen = options.filter((i) => sel.includes(i.id))
+  const noPhoto = chosen.filter((i) => !i.photos.length).length
+  const pageCount = Math.ceil(chosen.length / PER_PAGE)
+
+  const year = todayISO().slice(0, 4)
+  const dateLabel = `${shortDate(todayISO())} ${year}`
+  const fileBase = `${slug(title || 'catalogo')}-${todayISO()}`
+
+  const build = async () => {
+    if (pages) return pages
+    setBusy(true)
+    try {
+      if (title !== s.settings.catalogTitle || footer !== s.settings.catalogFooter)
+        await s.saveSettings({ catalogTitle: title, catalogFooter: footer })
+      const p = await renderCatalog(chosen, { title: title.trim(), footer: footer.trim(), dateLabel })
+      setPages(p)
+      return p
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const pdfFile = (p: string[]) => new File([pagesToPdf(p, title)], `${fileBase}.pdf`, { type: 'application/pdf' })
+  const imageFiles = (p: string[]) => toFiles(p, fileBase)
+  const text = `${title.trim() || 'Catálogo'}${footer.trim() ? `\n${footer.trim()}` : ''}`
+
+  const after = (r: string) => {
+    if (r === 'downloaded') s.toast('Descargado. En WhatsApp Web, arrastralo al chat')
+  }
+
+  return (
+    <Sheet
+      title="Catálogo para enviar"
+      onClose={onClose}
+      footer={
+        <div className="catalog-foot">
+          {!pages ? (
+            <button className="btn primary big" disabled={!chosen.length || busy} onClick={build}>
+              <Icon name="book" /> {busy ? 'Armando catálogo…' : `Armar catálogo (${chosen.length} artículo${chosen.length === 1 ? '' : 's'})`}
+            </button>
+          ) : (
+            <>
+              <div className="row-btns">
+                <button className="btn wa" onClick={async () => after(await shareFiles(imageFiles(pages), text))}>
+                  <Icon name={share ? 'share' : 'save'} /> {share ? 'Enviar como fotos' : 'Descargar fotos'}
+                </button>
+                <button className="btn ghost" onClick={async () => after(await shareFiles([pdfFile(pages)], text))}>
+                  <Icon name={share ? 'share' : 'save'} /> {share ? 'Enviar como PDF' : 'Descargar PDF'}
+                </button>
+              </div>
+              {share && (
+                <button className="link-btn" onClick={() => downloadFiles([pdfFile(pages)])}>
+                  <Icon name="save" size={16} /> Guardar el PDF en el teléfono
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      }
+    >
+      {pages ? (
+        <>
+          <p className="muted small">
+            {pages.length === 1 ? 'Así queda tu catálogo.' : `Así queda tu catálogo, en ${pages.length} páginas.`}{' '}
+            {share
+              ? 'Al tocar Enviar, elegí WhatsApp y el chat o el estado.'
+              : 'Descargalo y arrastralo al chat de WhatsApp Web.'}
+          </p>
+          <div className="catalog-preview">
+            {pages.map((p, n) => (
+              <img key={n} src={p} alt={`Página ${n + 1} del catálogo`} />
+            ))}
+          </div>
+          <button className="link-btn" onClick={() => setPages(null)}>
+            <Icon name="edit" size={16} /> Cambiar artículos o textos
+          </button>
+        </>
+      ) : (
+        <>
+          <p className="muted small">
+            Se arma con la foto de portada, el nombre, el precio y los detalles de cada artículo. Los vendidos no salen. Cada vez
+            que cambies un precio o vendas algo, armalo de nuevo y queda al día.
+          </p>
+          <label className="field">
+            <span className="field-label">Título</span>
+            <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Equipos a la venta" />
+          </label>
+          <label className="field">
+            <span className="field-label">Pie de página</span>
+            <input value={footer} onChange={(e) => setFooter(e.target.value)} placeholder="Tu nombre y cómo contactarte" />
+          </label>
+
+          <fieldset className="pick">
+            <legend>
+              Artículos ({chosen.length} de {options.length}
+              {pageCount > 1 ? `, ${pageCount} páginas` : ''})
+            </legend>
+            {options.length === 0 && <p className="muted">No tenés artículos disponibles.</p>}
+            {options.length > 1 && (
+              <button
+                type="button"
+                className="link-btn"
+                onClick={() => setSel(sel.length === options.length ? [] : options.map((i) => i.id))}
+              >
+                {sel.length === options.length ? 'Quitar todos' : 'Elegir todos'}
+              </button>
+            )}
+            {options.map((i) => (
+              <label key={i.id} className={`pick-row ${sel.includes(i.id) ? 'on' : ''}`}>
+                <input
+                  type="checkbox"
+                  checked={sel.includes(i.id)}
+                  onChange={() => setSel(sel.includes(i.id) ? sel.filter((x) => x !== i.id) : [...sel, i.id])}
+                />
+                <Thumb src={i.photos[0]} size={44} />
+                <span className="pick-name">{i.name}</span>
+                <span className="pick-meta">{lempiras(i.price)}</span>
+                {i.status !== 'Disponible' && <ItemTag status={i.status} />}
+              </label>
+            ))}
+          </fieldset>
+          {noPhoto > 0 && (
+            <p className="hint">
+              {noPhoto === 1 ? '1 artículo elegido no tiene foto' : `${noPhoto} artículos elegidos no tienen foto`}: sale con el
+              recuadro «Sin foto».
+            </p>
+          )}
+        </>
+      )}
+    </Sheet>
+  )
+}

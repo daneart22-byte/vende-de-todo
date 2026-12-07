@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { StoreProvider, useStore } from './store'
 import { buildBackup, validateBackup, DEFAULT_TEMPLATE, type Contact, type Item, type Snapshot } from './data'
 import { ContactForm, ItemForm, WhatsAppSheet } from './sheets'
+import { CatalogSheet } from './catalogSheet'
 import { ContactDetail, ContactList, FollowUps, ItemDetail, ItemList, NavCtx, type Nav } from './views'
 import { Empty, Icon, Sheet, useIsDesktop, type IconName } from './ui'
 import { todayISO } from './util'
@@ -37,6 +38,7 @@ type Modal =
   | { kind: 'contact'; contact?: Contact }
   | { kind: 'item'; item?: Item }
   | { kind: 'backup' }
+  | { kind: 'catalog' }
   | null
 
 function Shell() {
@@ -54,6 +56,7 @@ function Shell() {
       whatsapp: (contactId, preselect) => setModal({ kind: 'wa', contactId, preselect }),
       editContact: (contact) => setModal({ kind: 'contact', contact }),
       editItem: (item) => setModal({ kind: 'item', item }),
+      catalog: () => setModal({ kind: 'catalog' }),
     }),
     [],
   )
@@ -176,6 +179,7 @@ function Shell() {
         )}
         {modal?.kind === 'item' && <ItemForm item={modal.item} onClose={close} onSaved={(i) => nav.go(`#/articulos/${i.id}`)} />}
         {modal?.kind === 'backup' && <BackupSheet onClose={close} />}
+        {modal?.kind === 'catalog' && <CatalogSheet onClose={close} />}
 
         <div className="toasts" role="status" aria-live="polite">
           {s.toasts.map((t) => (
@@ -231,6 +235,8 @@ function BackupSheet({ onClose }: { onClose: () => void }) {
     }
   }
 
+  const photoCount = s.items.reduce((n, i) => n + i.photos.length, 0)
+  const photoMB = (s.items.reduce((n, i) => n + i.photos.reduce((m, p) => m + p.length, 0), 0) / 1048576).toFixed(1)
   const hasData = s.contacts.length + s.items.length + s.offers.length > 0
 
   return (
@@ -244,7 +250,7 @@ function BackupSheet({ onClose }: { onClose: () => void }) {
             className="btn primary"
             disabled={template === s.settings.template}
             onClick={async () => {
-              await s.saveTemplate(template)
+              await s.saveSettings({ template })
               s.toast('Mensaje guardado')
             }}
           >
@@ -266,6 +272,7 @@ function BackupSheet({ onClose }: { onClose: () => void }) {
         </p>
         <p className="small">
           Ahora tenés {s.contacts.length} contactos, {s.items.length} artículos y {s.offers.length} seguimientos.
+          {photoCount > 0 && ` El respaldo incluye las ${photoCount} fotos (${photoMB} MB aprox.).`}
         </p>
         <div className="row-btns left">
           <button className="btn primary" onClick={exportJson}>
